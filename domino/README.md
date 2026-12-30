@@ -18,7 +18,8 @@ so it needs no administrator rights.
     Diamino `.PLX` order files, and Modaros for `.dxf` and Modaris `.MDL` models.
   - It removes an older install made under the old name "Domino Fashion" (0.1.0). If that old app is
     open at the time, its folder is left behind and setup says where it is.
-  - Close both programs before updating; setup says so if one is open and changes nothing.
+  - The programs offer new versions by themselves (About > Look for updates).
+  - Close both programs before you run setup by hand; setup says so if one is open and changes nothing.
   - Remove both from Settings → Apps. Files you saved in the program folder stay.
   - For IT deployment: `/S` installs silently, and `uninstall.exe /uninstall /S` removes silently. A silent run
     that fails exits with code 1 and writes the reason to `%TEMP%\domino-setup.log`.

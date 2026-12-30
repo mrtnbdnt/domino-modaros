@@ -3,7 +3,7 @@
 Pattern making for garments, with the screen layout of Modaris V8R1 in a glass look. It is installed
 together with Domino-Marker Making.
 
-## What works in the installer (0.1.0)
+## What works
 
 - Open Modaris models (`.MDL`) and DXF-AAMA/ASTM patterns, and save them as Modaros patterns (`.mdro`).
   The file you opened is never changed.
@@ -11,9 +11,6 @@ together with Domino-Marker Making.
 - Zoom with the mouse wheel, `>`, `<`, or a box (`Enter`). Hold the middle button to move around.
 - Show or hide curve points, notches, title blocks, the grid and the scale. Lengths in mm, cm or inches.
 - Undo with `Ctrl+Z`. If the program or the computer stops, your work is offered again at the next start.
-
-## New in the code, not in the installer yet
-
 - **Reshape** (`F3`, then `r`): drag a point, or click it and type the X and Y distance. Lines, notches and
   pieces linked to the point follow. Points that Modaros works out from others say why they cannot be moved.
 - Redo with `Ctrl+Y`.
@@ -29,7 +26,7 @@ together with Domino-Marker Making.
 
 ## Not ready yet
 
-Drawing curves and the other line, piece, grading and measuring tools are in their places but answer "not ready yet". Modaros
-cannot write `.MDL` files yet, so keep Modaris for finished work.
+Drawing curves and the other line, piece, grading and measuring tools are in their places but answer "not ready
+yet". Modaros cannot write `.MDL` files yet, so keep Modaris for finished work.
 
 After opening a model, Modaros lists anything in it that is not shown.

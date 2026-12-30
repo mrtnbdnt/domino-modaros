@@ -28,6 +28,9 @@ fn main() -> eframe::Result {
             cc.egui_ctx.options_mut(|o| o.zoom_with_keyboard = false);
             let mut app = App::new(Box::new(Boxes), file::recovery_dir());
             app.start();
+            if !cfg!(debug_assertions) {
+                app.updates.start(&cc.egui_ctx);
+            }
             if let Some(p) = open {
                 app.open_dropped(&p);
             }

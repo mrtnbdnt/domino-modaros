@@ -1,6 +1,6 @@
 [package]
 name = "modaros"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 rust-version = "1.88"
 
@@ -10,6 +10,7 @@ eframe = { version = "0.33.3", default-features = false, features = ["default_fo
 rfd = "0.17.2"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = { version = "1.0.157", features = ["float_roundtrip"] }
+updater = { path = "../updater" }
 
 [dev-dependencies]
 png = "0.18.1"

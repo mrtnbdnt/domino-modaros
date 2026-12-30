@@ -3,7 +3,7 @@
 Two free Windows programs for garment makers:
 
 - **Domino-Marker Making** arranges pattern pieces on fabric (marker making), by hand or automatically.
-- **Modaros** opens and views garment patterns. It is an early version.
+- **Modaros** opens garment patterns, edits them and shows and changes the grading. It is an early version.
 
 ## ⬇️ [Download the installer](https://github.com/mrtnbdnt/domino-modaros/releases/latest/download/Domino-Modaros-Setup.exe)
 
@@ -21,7 +21,8 @@ One file installs both programs. You need 64-bit Windows 10 or 11. You do not ne
 [portable ZIP](https://github.com/mrtnbdnt/domino-modaros/releases/latest/download/Domino-Modaros-portable.zip),
 extract it, and open `domino.exe` or `modaros.exe`.
 
-**To update:** close both programs, then download and run the installer again.
+**To update:** the programs tell you when a new version is out. Click **Update**, and they download it, check it and
+install it when you close them. If you have version 0.4.2 or older, download and run the installer once more by hand.
 
 **To remove:** go to Windows **Settings → Apps**.
 
@@ -29,10 +30,10 @@ extract it, and open `domino.exe` or `modaros.exe`.
 
 | | Domino | Modaros |
 |---|---|---|
-| Used for | Marker making | Viewing and arranging patterns |
+| Used for | Marker making | Viewing and editing patterns, grading |
 | Opens | DXF-AAMA/ASTM, `.PLX`, `.dfm` | `.MDL`, DXF-AAMA/ASTM, `.mdro` |
 | Saves | `.dfm`, `.PLX` (only markers opened from a `.PLX`), DXF, HP-GL `.plt`, PNG | `.mdro` |
-| Not ready yet | See the [Domino guide](domino/README.md#not-done-yet) | Drawing, piece, grading and measuring tools; saving `.MDL`. [Editing and grading](modaros/README.md#new-in-the-code-not-in-the-installer-yet) are in the code, not in the installer |
+| Not ready yet | See the [Domino guide](domino/README.md#not-done-yet) | Saving `.MDL`; drawing curves; piece and measuring tools |
 
 **Try Domino:** import the [sample shirt](domino/samples/demo-shirt-aama.dxf), then press **F9** to place all the
 pieces. Press **Ctrl+H** to see every shortcut.
@@ -40,6 +41,14 @@ pieces. Press **Ctrl+H** to see every shortcut.
 Check the marker before you cut fabric, and keep a copy of your original files.
 
 More detail: [Domino guide](domino/README.md) · [Modaros guide](modaros/README.md)
+
+## Updates and privacy
+
+When a program starts, it asks this GitHub page whether there is a new version. As with any download, GitHub sees your
+internet address. Nothing about you or your patterns is sent. To turn this off, open the version window (Domino:
+**About**, Modaros: **?**, then **Version**) and clear **Look for updates when the program starts**.
+
+Updates are signed. The programs refuse one that was not made by us or that was damaged on the way.
 
 ## Problems or ideas
 
@@ -56,7 +65,7 @@ cd domino-modaros
 pwsh -File domino/build-installer.ps1
 ```
 
-The installer and the portable ZIP are written to `domino/dist`.
+The installer and the portable ZIP are written to `domino/dist`. `release.ps1` tests, builds, signs and publishes a release.
 
 ## Licence
 

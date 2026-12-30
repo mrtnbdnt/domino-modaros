@@ -49,6 +49,7 @@ impl eframe::App for App {
             chosen = Some(c);
         }
         bars::windows(self, ctx);
+        self.updates.show(ctx);
         if let Some((id, arg)) = chosen {
             self.run(&id, &arg);
         } else if let Some(p) = dropped {
@@ -72,6 +73,7 @@ impl eframe::App for App {
 
     fn on_exit(&mut self, _: Option<&eframe::glow::Context>) {
         self.leave();
+        self.updates.finish();
     }
 }
 

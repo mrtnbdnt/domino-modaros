@@ -290,6 +290,7 @@ pub struct App {
     /// The typed X and Y distances.
     pub by: [String; 2],
     pub quitting: bool,
+    pub updates: updater::Updater,
     ask: Box<dyn Ask>,
     recovery: PathBuf,
     running: Option<std::fs::File>,
@@ -519,6 +520,7 @@ impl App {
             help: String::new(),
             notes: Vec::new(),
             about: false,
+            updates: updater::Updater::new("modaros.exe"),
             rename: None,
             picked: None,
             drag: None,

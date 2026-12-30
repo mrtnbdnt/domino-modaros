@@ -183,6 +183,7 @@ pub struct App {
     tri_cache: Vec<Option<Triangulated>>,
     pending: Pending,
     allow_close: bool,
+    pub updates: updater::Updater,
     title: String,
     history: HashMap<usize, Vec<Pose>>,
     last_rejected: Option<(usize, Pose)>,
@@ -237,6 +238,7 @@ impl App {
             tri_cache: Vec::new(),
             pending: Pending::None,
             allow_close: false,
+            updates: updater::Updater::new("domino.exe"),
             title: String::new(),
             history: HashMap::new(),
             last_rejected: None,
@@ -2579,6 +2581,7 @@ impl App {
             ui.label(RichText::new("Created by @mrtnbdnt").color(theme::ACCENT));
             ui.label("Open-source marker making for garment cutting rooms.");
             ui.label("Reads DXF-AAMA pieces and AAMA markers; writes AAMA markers, DXF and HP-GL.");
+            self.updates.settings(ui);
         });
         self.win.about = open;
 
@@ -3394,6 +3397,11 @@ impl eframe::App for App {
         self.windows(ctx);
         self.tool_dialogs(ctx);
         self.unsaved_dialog(ctx);
+        self.updates.show(ctx);
+    }
+
+    fn on_exit(&mut self, _: Option<&eframe::glow::Context>) {
+        self.updates.finish();
     }
 }
 

@@ -19,6 +19,10 @@ fn main() -> eframe::Result {
     };
     eframe::run_native("Domino-Marker Making", options, Box::new(|cc| {
         theme::apply(&cc.egui_ctx);
-        Ok(Box::new(app::App::new(open)))
+        let mut app = app::App::new(open);
+        if !cfg!(debug_assertions) {
+            app.updates.start(&cc.egui_ctx);
+        }
+        Ok(Box::new(app))
     }))
 }

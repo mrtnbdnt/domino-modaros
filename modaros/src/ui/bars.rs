@@ -189,6 +189,7 @@ pub fn windows(app: &mut App, ctx: &egui::Context) {
         small("Version").show(ctx, |ui| {
             ui.label(concat!("Modaros ", env!("CARGO_PKG_VERSION")));
             ui.label("Garment pattern making.");
+            app.updates.settings(ui);
             close |= ui.button("Close").clicked();
         });
         app.about = !close;

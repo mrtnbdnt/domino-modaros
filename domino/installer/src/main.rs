@@ -12,7 +12,8 @@
 //! - Listed in Settings → Apps, with an uninstaller
 //! - Removes the earlier install made under the old name "Domino Fashion"
 //!
-//! Switches: `/S` silent, `/uninstall` remove (both together for a silent removal). A silent run
+//! Switches: `/update modaros.exe` updates with the choices of the last install and starts that program
+//! again; `/S` silent, `/uninstall` remove (both together for a silent removal). A silent run
 //! that fails exits with code 1 and writes the reason to %TEMP%\domino-setup.log.
 //! If the setup window cannot open (no OpenGL), it falls back to simple message boxes.
 
@@ -301,10 +302,46 @@ impl Options {
     }
 }
 
+impl Options {
+    /// The choices of the last install, so that an update does not bring back what the user removed.
+    fn as_installed() -> Result<Options, String> {
+        let there = |folder: &str| {
+            let names = PROGRAMS.iter().map(|p| format!("'{}.lnk'", p.name)).collect::<Vec<_>>().join(", ");
+            let ask = format!("foreach ($n in @({names})) {{ if (Test-Path -LiteralPath (Join-Path ({folder}) $n)) {{ 'yes' }} }}; exit 0");
+            // When Windows gives no answer the shortcut is made.
+            run("powershell.exe", &["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", &ask]).map_or(true, |o| o.contains("yes"))
+        };
+        let [menu, desk] = shortcut_folders();
+        let offered = |p: &Program| p.others.iter().any(|e| run("reg.exe", &["query", &format!(r"{CLASSES}\{e}\OpenWithProgids"), "/v", p.prog_id]).is_ok());
+        Ok(Options {
+            start_menu: there(&menu),
+            desktop: there(&desk),
+            open_own: PROGRAMS.iter().any(|p| opens_with(p.own.0, p.prog_id)),
+            open_with: PROGRAMS.iter().any(offered),
+            ..Options::defaults()?
+        })
+    }
+}
+
+/// How far the work is when the first file is written.
+const BEGUN: f32 = 0.05;
+
+/// Waits until the programs are closed. Nothing has been changed yet at this point.
+fn wait_until_closed(dir: &Path, longest: std::time::Duration, step: &mut dyn FnMut(f32, &str)) {
+    let from = std::time::Instant::now();
+    while let Some(p) = PROGRAMS.iter().find(|p| in_use(&dir.join(p.exe))) {
+        if from.elapsed() > longest {
+            return; // the install itself says which program is open
+        }
+        step(0.0, &format!("Waiting for {}. Save your work there and close it.", p.name));
+        std::thread::sleep(std::time::Duration::from_millis(300));
+    }
+}
+
 /// Installs. `step` gets (fraction done, what is happening). Returns a note for the user, if any.
 fn do_install(o: &Options, step: &mut dyn FnMut(f32, &str)) -> Result<Option<String>, String> {
     let dir = &o.dir;
-    step(0.05, "Creating the program folder");
+    step(BEGUN, "Creating the program folder");
     std::fs::create_dir_all(dir).map_err(|e| format!("Cannot create {}: {e}", dir.display()))?;
 
     step(0.15, "Copying the programs");
@@ -470,12 +507,16 @@ struct Setup {
     note: Option<String>,
     /// Which programs to start at the end.
     launch: [bool; 2],
+    /// Updating, asked for by this program.
+    update: Option<&'static Program>,
     logo: Option<egui::TextureHandle>,
 }
 
 impl Setup {
-    fn new(removing: bool) -> Result<Setup, String> {
-        let opts = if removing { Options { dir: removal_dir()?, ..Options::defaults()? } } else { Options::defaults()? };
+    fn new(removing: bool, update: Option<&'static Program>) -> Result<Setup, String> {
+        let opts = if update.is_some() {
+            Options::as_installed()?
+        } else if removing { Options { dir: removal_dir()?, ..Options::defaults()? } } else { Options::defaults()? };
         Ok(Setup {
             page: if removing { Page::ConfirmRemove } else { Page::Welcome },
             opts,
@@ -486,6 +527,7 @@ impl Setup {
             doing: String::new(),
             note: None,
             launch: [true, false],
+            update,
             logo: None,
         })
     }
@@ -493,13 +535,16 @@ impl Setup {
     fn start(&mut self, ctx: &egui::Context) {
         let (tx, rx) = mpsc::channel();
         let opts = self.opts.clone();
-        let removing = self.removing;
+        let (removing, updating) = (self.removing, self.update.is_some());
         let ctx = ctx.clone();
         std::thread::spawn(move || {
             let mut step = |f: f32, s: &str| {
                 let _ = tx.send(Msg::Step(f, s.to_string()));
                 ctx.request_repaint();
             };
+            if updating {
+                wait_until_closed(&opts.dir, std::time::Duration::from_secs(600), &mut step);
+            }
             let msg = if removing { Msg::Removed(do_uninstall(&opts.dir, &mut step)) } else { Msg::Installed(do_install(&opts, &mut step)) };
             let _ = tx.send(msg);
             ctx.request_repaint();
@@ -569,7 +614,7 @@ impl Setup {
                 ui.add_space(6.0);
                 for line in [
                     "Domino-Marker Making: automatic and hand placement, plots, and Diamino orders (.PLX)",
-                    "Modaros: pattern making with the Modaris layout. First version: opens and arranges models",
+                    "Modaros: pattern making with the Modaris layout. Opens models, edits points and grading",
                 ] {
                     ui.horizontal(|ui| {
                         ui.label(RichText::new("+").color(theme::ACCENT).strong());
@@ -725,6 +770,15 @@ impl Setup {
 impl eframe::App for Setup {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.poll();
+        if let Some(p) = self.update {
+            if self.page == Page::Welcome {
+                self.start(ctx);
+            } else if self.page == Page::Finished && self.note.is_none() {
+                self.update = None;
+                let _ = Command::new(self.opts.dir.join(p.exe)).current_dir(&self.opts.dir).spawn();
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            }
+        }
         theme::paint_backdrop(ctx);
         egui::CentralPanel::default().frame(egui::Frame::new().inner_margin(egui::Margin::same(18))).show(ctx, |ui| {
             self.header(ui);
@@ -739,7 +793,7 @@ impl eframe::App for Setup {
             self.buttons(ui, ctx);
         });
         // Closing the window while working would leave a half install: keep it open.
-        if matches!(self.page, Page::Working) && ctx.input(|i| i.viewport().close_requested()) {
+        if matches!(self.page, Page::Working) && self.progress >= BEGUN && ctx.input(|i| i.viewport().close_requested()) {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
         }
     }
@@ -787,10 +841,14 @@ fn main() {
     let is_uninstaller = me.as_ref().and_then(|p| p.file_name()).is_some_and(|n| n.eq_ignore_ascii_case("uninstall.exe"));
     let removing = args.iter().any(|a| a == "/uninstall") || is_uninstaller;
 
+    let update = args.iter().position(|a| a == "/update").filter(|_| !removing).map(|n| {
+        PROGRAMS.iter().find(|p| args.get(n + 1).is_some_and(|a| a == p.exe)).unwrap_or(&PROGRAMS[0])
+    });
+
     let result = if silent {
         plain(removing, true)
     } else {
-        match Setup::new(removing) {
+        match Setup::new(removing, update) {
             Ok(setup) => {
                 let n = 64;
                 let icon = egui::IconData { rgba: icon::rgba(n), width: n as u32, height: n as u32 };
@@ -881,6 +939,24 @@ mod tests {
         do_install(&Options { desktop: false, open_own: false, ..o.clone() }, &mut |_, _| {}).unwrap();
         assert!(!r.join("Desktop").join("Modaros.lnk").exists() && r.join("Start menu").join("Modaros.lnk").exists());
         assert!(!value(".mdro").contains("Modaros"));
+
+        // An update keeps those choices, and waits for a program that is still open.
+        let kept = Options::as_installed().unwrap();
+        assert_eq!((kept.start_menu, kept.desktop, kept.open_own, kept.open_with, &kept.dir), (true, false, false, true, &dir));
+        let open = {
+            use std::os::windows::fs::OpenOptionsExt;
+            std::fs::OpenOptions::new().read(true).share_mode(1).open(dir.join("modaros.exe")).unwrap()
+        };
+        let closing = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(700));
+            drop(open);
+        });
+        let mut said = Vec::new();
+        wait_until_closed(&dir, std::time::Duration::from_secs(20), &mut |f, s| said.push((f, s.to_string())));
+        closing.join().unwrap();
+        assert!(!said.is_empty() && said.iter().all(|s| s.0 < BEGUN && s.1.contains("Modaros")));
+        do_install(&kept, &mut |_, _| {}).unwrap();
+        assert!(!r.join("Desktop").join("Modaros.lnk").exists() && !value(".mdro").contains("Modaros"));
 
         // Removal takes everything of ours and leaves the user's own file.
         std::fs::write(dir.join("my shirt.mdro"), "mine").unwrap();
