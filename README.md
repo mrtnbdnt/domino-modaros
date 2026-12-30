@@ -5,7 +5,7 @@ Two free Windows programs for garment makers:
 - **Domino-Marker Making** arranges pattern pieces on fabric (marker making), by hand or automatically.
 - **Modaros** opens and views garment patterns. It is an early version.
 
-## ⬇️ [Download the installer](https://github.com/ITSupULS/domino-modaros/releases/latest/download/Domino-Modaros-Setup.exe)
+## ⬇️ [Download the installer](https://github.com/mrtnbdnt/domino-modaros/releases/latest/download/Domino-Modaros-Setup.exe)
 
 One file installs both programs. You need 64-bit Windows 10 or 11. You do not need administrator rights.
 
@@ -18,7 +18,7 @@ One file installs both programs. You need 64-bit Windows 10 or 11. You do not ne
 4. Follow the steps on the screen, then start Domino or Modaros from the desktop or the Start menu.
 
 **Don't want to install anything?** Download the
-[portable ZIP](https://github.com/ITSupULS/domino-modaros/releases/latest/download/Domino-Modaros-portable.zip),
+[portable ZIP](https://github.com/mrtnbdnt/domino-modaros/releases/latest/download/Domino-Modaros-portable.zip),
 extract it, and open `domino.exe` or `modaros.exe`.
 
 **To update:** close both programs, then download and run the installer again.
@@ -43,7 +43,7 @@ More detail: [Domino guide](domino/README.md) · [Modaros guide](modaros/README.
 
 ## Problems or ideas
 
-[Open an issue](https://github.com/ITSupULS/domino-modaros/issues) and say what you did and what happened. Issues are
+[Open an issue](https://github.com/mrtnbdnt/domino-modaros/issues) and say what you did and what happened. Issues are
 public, so do not attach confidential patterns.
 
 ## For developers
@@ -51,7 +51,7 @@ public, so do not attach confidential patterns.
 Both programs are written in Rust. You need Rust 1.88 or newer, the Visual Studio C++ build tools and PowerShell 7.
 
 ```
-git clone https://github.com/ITSupULS/domino-modaros
+git clone https://github.com/mrtnbdnt/domino-modaros
 cd domino-modaros
 pwsh -File domino/build-installer.ps1
 ```
