@@ -667,8 +667,39 @@ Nothing was changed = Tidak ada yang berubah
 Grading changed = Grading diubah
 Now click the point that should move the same way = Sekarang klik titik yang harus bergerak sama
 This point has no grading of its own. Choose another = Titik ini tidak punya grading sendiri. Pilih yang lain
+Click the end of a line, then the point it should go to = Klik ujung sebuah garis, lalu titik tujuannya
+Now click the point it should go to = Sekarang klik titik tujuannya
+Attached. The lines share this point now = Dilekatkan. Garis-garisnya sekarang berbagi titik ini
+Click a line close to the point it shares with another line = Klik garis di dekat titik yang dipakai bersama garis lain
+Detached. The line has a point of its own now = Dilepaskan. Garisnya sekarang punya titik sendiri
+Click inside each area of the piece. Enter makes the piece, Esc stops = Klik di dalam tiap area potongan. Enter membuat potongan, Esc berhenti
+Click more areas, or an area again to take it away. Enter makes the piece, Esc stops = Klik area lain, atau klik lagi untuk melepasnya. Enter membuat potongan, Esc berhenti
+Made: {} = Dibuat: {}
+New piece = Potongan baru
+Name = Nama
+Make piece = Buat potongan
 
 # ---- Why something is not possible
+
+The lines around this place do not close. Click inside a closed area = Garis di sekitar tempat ini tidak menutup. Klik di dalam area tertutup
+These areas do not touch each other along a line = Area-area ini tidak bersentuhan di sepanjang garis
+This model has no piece that a new one can be made like = Model ini belum punya potongan untuk dicontoh
+Modaros cannot make a piece from this area yet = Modaros belum bisa membuat potongan dari area ini
+The outline would not close in size {}. Zoom in and look for small areas at the corners = Garis tepinya tidak akan menutup di size {}. Perbesar dan cari area kecil di sudut-sudutnya
+Give the piece a name of at most 60 letters = Beri nama potongan, paling banyak 60 huruf
+There is already a piece called {} = Sudah ada potongan bernama {}
+Click inside an area first = Klik di dalam sebuah area dulu
+Cut the piece out on the sheet these lines come from = Potong di lembar asal garis-garis ini
+This name has a letter that the model cannot hold = Nama ini punya huruf yang tidak bisa disimpan di model
+This model cannot take a new name = Model ini tidak bisa menerima nama baru
+These two points are on the same line, so they cannot become one = Dua titik ini ada di garis yang sama, jadi tidak bisa disatukan
+Click the end of a line first, then the point it goes to = Klik ujung garis dulu, lalu titik tujuannya
+This point is worked out from others and cannot be attached. Click its line's own point = Titik ini hasil hitungan dan tidak bisa dilekatkan. Klik titik milik garisnya
+Attach these points the other way round: first the other one, then this one = Lekatkan dengan urutan terbalik: titik satunya dulu, lalu yang ini
+This point belongs to one line only = Titik ini hanya milik satu garis
+Click two different points = Klik dua titik yang berbeda
+Both points must be on the same sheet = Kedua titik harus di lembar yang sama
+Points on this sheet are not joined to each other = Titik di lembar ini tidak saling terhubung
 
 This is not a point that can be moved = Ini bukan titik yang bisa digeser
 This point is a mirrored or moved copy. Move the original point instead = Titik ini salinan cermin atau geseran. Geser titik aslinya

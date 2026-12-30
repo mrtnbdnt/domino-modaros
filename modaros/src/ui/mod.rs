@@ -27,11 +27,18 @@ impl eframe::App for App {
         ctx.request_repaint_after(std::time::Duration::from_secs(20));
 
         let mut chosen: Chosen = None;
-        let blocked = self.rename.is_some() || self.about || !self.notes.is_empty();
+        let blocked = self.rename.is_some() || self.about;
         if !blocked && !egui::Popup::is_any_open(ctx) {
             // Enter ends a curve that is being drawn, and otherwise belongs to the zoom box.
-            if !self.curve.is_empty() && ctx.input(|i| i.key_pressed(egui::Key::Enter)) {
+            // The list of notes only needs Enter and Esc; all other keys go on working beside it.
+            let enter = ctx.input(|i| i.key_pressed(egui::Key::Enter));
+            if !self.notes.is_empty() && enter {
+            } else if !self.curve.is_empty() && enter {
                 self.finish_curve();
+            } else if self.cutting.is_some() && enter {
+                if !ctx.wants_keyboard_input() {
+                    self.finish_cutting();
+                }
             } else {
                 chosen = shortcut_hit(&self.catalog, self.page, &events, ctx.wants_keyboard_input());
             }
@@ -58,6 +65,10 @@ impl eframe::App for App {
         bars::windows(self, ctx);
         helper::show(self, ctx);
         self.updates.show(ctx);
+        // What a click or a key did is only seen in the next picture; without this it waits for the mouse to move.
+        if chosen.is_some() || events.iter().any(|e| matches!(e, egui::Event::PointerButton { .. } | egui::Event::Key { .. })) {
+            ctx.request_repaint();
+        }
         if let Some(id) = chosen {
             self.run(&id);
         } else if let Some(p) = dropped {

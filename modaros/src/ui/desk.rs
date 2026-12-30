@@ -62,7 +62,17 @@ pub fn show(app: &mut App, ui: &mut Ui, z: &Zones) {
     p.rect_stroke(d, 4.0, Stroke::new(1.0, Color32::from_white_alpha(50)), StrokeKind::Outside);
 
     super::helper::marks(app, &p);
-    if matches!(app.tool, Tool::Grade | Tool::Equate(_)) {
+    if let Some((s, c)) = app.cutting.as_ref().and_then(|c| Some((app.pattern().sheet(c.sheet)?, c))) {
+        let at: Vec<Pos2> = c.outline.iter().map(|&q| app.view.to_screen(d, s.to_desk(q))).collect();
+        let mut fill = egui::Mesh::default();
+        at.iter().for_each(|&q| fill.colored_vertex(q, theme::ACCENT.gamma_multiply(0.30)));
+        crate::geom::triangulate(&crate::geom::ccw_points(&c.outline)).iter().for_each(|t| fill.add_triangle(t[0] as u32, t[1] as u32, t[2] as u32));
+        p.add(Shape::mesh(fill));
+        for (a, b) in at.iter().zip(at.iter().cycle().skip(1)) {
+            p.line_segment([*a, *b], Stroke::new(2.0, theme::ACCENT));
+        }
+    }
+    if matches!(app.tool, Tool::Grade | Tool::Equate(_) | Tool::Attach(Some(_))) {
         picked(app, &p, None);
     }
     if let (Tool::Straight(Some(from)), Some(m)) = (app.tool, mouse) {

@@ -66,6 +66,13 @@ impl BBox {
     }
 }
 
+/// How far `p` is from the line between `a` and `b`.
+pub fn segment_distance(p: Pt, a: Pt, b: Pt) -> f64 {
+    let v = b - a;
+    let t = (((p.x - a.x) * v.x + (p.y - a.y) * v.y) / (v.x * v.x + v.y * v.y).max(1e-18)).clamp(0.0, 1.0);
+    p.dist(Pt::new(a.x + v.x * t, a.y + v.y * t))
+}
+
 pub fn signed_area(poly: &[Pt]) -> f64 {
     let n = poly.len();
     if n < 3 {

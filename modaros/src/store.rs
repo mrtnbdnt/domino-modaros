@@ -200,6 +200,39 @@ impl Store {
         })
     }
 
+    /// Makes a field that points at record `old` point at `new`.
+    pub fn relink(&mut self, k: i64, f: &str, old: i64, new: i64) -> Result<(), String> {
+        let list = self.field(k, f).is_some_and(|x| is_array(x.0));
+        if list {
+            let v: Vec<i64> = self.ints(k, f).into_iter().map(|x| if x == old { new } else { x }).collect();
+            self.set_ints(k, f, &v)
+        } else {
+            self.set_int(k, f, new)
+        }
+    }
+
+    /// The text a field holds.
+    pub fn text(&self, k: i64, f: &str) -> &str {
+        self.sym(u16::try_from(self.int(k, f)).unwrap_or(0))
+    }
+
+    /// Adds a text in front of the closing list and returns its number. Texts are numbered in the order in which
+    /// they stand in the file, so none may follow.
+    pub fn add_text(&mut self, text: &str) -> Result<i64, String> {
+        let b: Vec<u8> = text.chars().map(|c| u8::try_from(c as u32)).collect::<Result<_, _>>().map_err(|_| "This name has a letter that the model cannot hold")?;
+        let place = *self.at.last().ok_or(SHORT)?;
+        let is_text = |i: &Item| matches!(i, Item::Raw(b) if b.len() > 2 && i16::from_le_bytes([b[0], b[1]]) < 0);
+        if b.is_empty() || self.items[place..].iter().any(is_text) || self.syms.len() >= i16::MAX as usize {
+            return Err("This model cannot take a new name".into());
+        }
+        let mut item = (-(b.len() as i16)).to_le_bytes().to_vec();
+        item.extend(&b);
+        self.items.insert(place, Item::Raw(item));
+        self.at.iter_mut().filter(|a| **a != usize::MAX && **a >= place).for_each(|a| *a += 1);
+        self.syms.push(text.to_string());
+        Ok(self.syms.len() as i64 - 1)
+    }
+
     /// All records of a kind, in file order.
     pub fn of_kind(&self, kind: &str) -> Vec<i64> {
         (1..=self.last() as i64).filter(|&k| self.kind(k) == kind).collect()

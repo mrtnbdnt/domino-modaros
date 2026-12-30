@@ -26,7 +26,7 @@ const STAYS: f64 = 1e-3;
 const DEPTH: f64 = 5.0;
 
 /// Works with the shapes of a model. Long chains of links need a deep stack.
-fn shapes<T: Send>(s: &Store, f: impl FnOnce(&Model, &Resolver) -> Result<T, String> + Send) -> Result<T, String> {
+pub(crate) fn shapes<T: Send>(s: &Store, f: impl FnOnce(&Model, &Resolver) -> Result<T, String> + Send) -> Result<T, String> {
     let b = s.bytes();
     std::thread::scope(|t| {
         let run = || Model::parse(&b).and_then(|m| f(&m, &Resolver::new(&m)));
@@ -40,16 +40,16 @@ fn is_plain(s: &Store, k: i64) -> bool {
 }
 
 /// The nearest record in front of `before` that a new one can be a copy of, on sheet `g` if possible.
-fn pattern_for(s: &Store, kind: &str, before: i64, g: i64, fits: impl Fn(i64) -> bool) -> Option<i64> {
+pub(crate) fn pattern_for(s: &Store, kind: &str, before: i64, g: i64, fits: impl Fn(i64) -> bool) -> Option<i64> {
     let all: Vec<i64> = (1..before).rev().filter(|&k| s.kind(k) == kind && fits(k)).collect();
     all.iter().copied().find(|&k| s.int(k, "Geom") == g).or(all.first().copied())
 }
 
-fn set_if(s: &mut Store, k: i64, fields: &[(&str, i64)]) -> Result<(), String> {
+pub(crate) fn set_if(s: &mut Store, k: i64, fields: &[(&str, i64)]) -> Result<(), String> {
     fields.iter().filter(|(f, _)| s.has(k, f)).map(|x| x.to_owned()).collect::<Vec<_>>().into_iter().try_for_each(|(f, v)| s.set_int(k, f, v))
 }
 
-fn add_point(s: &mut Store, before: i64, g: i64, at: Pt) -> Result<i64, String> {
+pub(crate) fn add_point(s: &mut Store, before: i64, g: i64, at: Pt) -> Result<i64, String> {
     let like = pattern_for(s, "Lieu", before, g, |k| is_plain(s, k)).ok_or("This model has no plain point to make a new one like")?;
     let k = s.add_like(like, before)?;
     s.set_float(k, "x", at.x)?;
@@ -63,7 +63,7 @@ fn add_point(s: &mut Store, before: i64, g: i64, at: Pt) -> Result<i64, String> 
     Ok(k)
 }
 
-fn curve_of_line(s: &Store, line: i64) -> Result<Curve, String> {
+pub(crate) fn curve_of_line(s: &Store, line: i64) -> Result<Curve, String> {
     shapes(s, |_, r| r.curve(line).map(|c| (*c).clone()))
 }
 
@@ -334,7 +334,7 @@ fn delete_notch(s: &mut Store, k: i64) -> Result<(), String> {
 }
 
 /// The sheet record that drawing goes to.
-fn sheet_of(s: &Store, from: i64) -> Result<i64, String> {
+pub(crate) fn sheet_of(s: &Store, from: i64) -> Result<i64, String> {
     if s.kind(from) == "Geom" { Ok(from) } else { Err("Draw on the sheet this piece comes from".into()) }
 }
 
@@ -360,7 +360,7 @@ fn list_inside(s: &mut Store, list: i64, f: &str, k: i64) -> Result<(), String> 
 }
 
 /// The closing list must stay last, so nothing can be added to a file that lacks it.
-fn check_whole(s: &Store) -> Result<(), String> {
+pub(crate) fn check_whole(s: &Store) -> Result<(), String> {
     if s.kind(s.last() as i64) == "NId" { Ok(()) } else { Err("This model file is cut short, so nothing can be added to it".into()) }
 }
 
@@ -452,7 +452,7 @@ fn notch_in_model(s: &mut Store, from: i64, line: i64, at: Pt, on: Option<i64>) 
     Ok(())
 }
 
-fn curve_of(pts: &[LinePt], closed: bool) -> Curve {
+pub(crate) fn curve_of(pts: &[LinePt], closed: bool) -> Curve {
     let mut def = pts.to_vec();
     if closed {
         def.extend(pts.first().copied());
@@ -467,7 +467,7 @@ enum Hit {
 }
 
 impl Pattern {
-    fn seen(&self, sheet: Id) -> impl Iterator<Item = &Object> {
+    pub(crate) fn seen(&self, sheet: Id) -> impl Iterator<Item = &Object> {
         let on = |o: &&Object| self.layers.iter().any(|l| l.id == o.layer && l.visible);
         self.sheet(sheet).into_iter().flat_map(|s| &s.objects).filter(on)
     }

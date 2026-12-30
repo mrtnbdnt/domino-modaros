@@ -72,6 +72,8 @@ impl Pattern {
         let layers: HashMap<Id, Id> = fresh.layers.iter().zip(&self.layers).map(|(a, b)| (a.id, b.id)).collect();
         let first = self.layers.first().map_or(1, |l| l.id);
         let mut new: HashMap<i64, Sheet> = fresh.sheets.into_iter().filter_map(|s| Some((s.from?, s))).collect();
+        // Pieces that were shown on the sheet they are drawn on, because it had only one.
+        let merged: Vec<i64> = self.sheets.iter().filter_map(|s| s.piece.as_ref().map(|q| q.rec).filter(|&r| r > 0 && s.from != Some(r))).collect();
         for n in 0..self.sheets.len() {
             let Some(from) = self.sheets[n].from else { continue };
             let from = s.now(from).ok_or("The sheet is gone from the model")?;
@@ -82,12 +84,26 @@ impl Pattern {
                 o.id = self.new_id();
                 o.layer = layers.get(&o.layer).copied().unwrap_or(first);
             }
+            if self.sheets[n].piece.is_some() && sheet.piece.is_none() {
+                // The piece goes to a sheet of its own and takes its name along.
+                self.sheets[n].name = sheet.name.clone();
+            }
             let old = &mut self.sheets[n];
             let low = old.bounds().min;
             old.objects = objects;
             old.piece = sheet.piece;
             // The rest of the drawing stays where it is on the desk.
             old.at = old.at + (old.bounds().min - low);
+        }
+        // Sheets of new pieces, and of pieces that now need one of their own.
+        let mut more: Vec<(i64, Sheet)> = new.into_iter().filter(|(k, _)| s.was(*k) == 0 || merged.contains(&s.was(*k))).collect();
+        more.sort_by_key(|m| m.0);
+        for (from, sheet) in more {
+            let id = self.add_sheet(&sheet.name);
+            let objects = sheet.objects.into_iter().map(|o| Object { id: self.new_id(), layer: layers.get(&o.layer).copied().unwrap_or(first), ..o }).collect();
+            if let Some(s) = self.sheet_mut(id) {
+                (s.from, s.piece, s.objects) = (Some(from), sheet.piece, objects);
+            }
         }
         if let (Some(old), Some(fresh)) = (&mut self.source, fresh.source) {
             old.bytes = Arc::clone(&fresh.bytes);

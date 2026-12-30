@@ -40,7 +40,7 @@ fn every_menu_and_tool_has_a_name_in_bahasa() {
 /// Reads the texts out of the program itself: whatever is shown with these calls must be in the list.
 #[test]
 fn every_message_is_in_the_list() {
-    let sources = [include_str!("../src/app.rs"), include_str!("../src/edit.rs"), include_str!("../src/draw.rs"), include_str!("../src/grade.rs"), include_str!("../src/seam.rs"), include_str!("../src/assistant.rs"), include_str!("../src/ui/bars.rs"), include_str!("../src/ui/helper.rs"), include_str!("../src/ui/menus.rs"), include_str!("../../updater/src/lib.rs")];
+    let sources = [include_str!("../src/app.rs"), include_str!("../src/edit.rs"), include_str!("../src/draw.rs"), include_str!("../src/grade.rs"), include_str!("../src/seam.rs"), include_str!("../src/area.rs"), include_str!("../src/cutout.rs"), include_str!("../src/joints.rs"), include_str!("../src/assistant.rs"), include_str!("../src/ui/bars.rs"), include_str!("../src/ui/helper.rs"), include_str!("../src/ui/menus.rs"), include_str!("../../updater/src/lib.rs")];
     let mut missing = Vec::new();
     for s in sources {
         let s = s.split("#[cfg(test)]").next().unwrap();

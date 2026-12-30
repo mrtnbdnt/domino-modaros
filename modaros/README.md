@@ -16,11 +16,16 @@ together with Domino-Marker Making.
   pieces linked to the point follow. Points that Modaros works out from others say why they cannot be moved.
 - Redo with `Ctrl+Y`.
 - **Insert Point** (`F3`, then `Alt+7`): click on a line to add a point.
+- **Attach** (`F3`, then `(`): click the end of a line, then a point. The lines share that point from then on.
+  **Detach** (`F3`, then `)`): click a line close to a shared point to give it a point of its own.
 - **Deletion** (`F3`, then `Del`): click a point, a notch or a line to delete it. Modaros says so when something
   else still needs it.
 - **Straight** (`F1`, then `0`): click the two ends of a line. Click a point to join the line to it.
 - **Curve** (`F1`, then `Shift+S`): click the points, then double-click or press Enter to finish. Esc drops the curve.
 - **Notch** (`F2`, then `c`): click on a line. The notch points into the piece.
+- **Cutting out a piece** (Seam: `F4`, then `o`): click inside each area of the drawing that belongs to the piece, give
+  it a name and press `Enter`. The piece follows its lines: moving a point, grading and seam allowances go on working.
+  Without a grain line the piece lies on the cloth as it is drawn.
 - **Seam allowance**: the cut line is drawn around every piece (`Alt+F9` hides it). **Line Seam** (`F4`, then `Shift+U`):
   click a line and type its width.
 - **Assistant**: the round button at the bottom right. It shows the measurements of the piece you work on and checks
@@ -41,7 +46,7 @@ The other line, piece, grading and measuring tools are in their places but answe
 A pattern that did not start as an `.MDL` (new, or from a DXF) can only be saved as `.mdro`. New sheets, new layers and
 new sheet names do not fit in the `.MDL` yet; Modaros tells you when it leaves something out.
 
-Pieces cannot be cut out of a drawing yet. Seam allowances can only be set on models opened from an `.MDL`.
+Models with pieces that were cut out in Modaros have not been opened in Modaris yet. Seam allowances can only be set on models opened from an `.MDL`.
 
 ## How well it matches Modaris
 

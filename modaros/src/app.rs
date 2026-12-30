@@ -208,12 +208,18 @@ pub enum Tool {
     Seam,
     /// Choosing two sides for the assistant to compare.
     Compare,
+    /// Making two points one; holds the first.
+    Attach(Option<Picked>),
+    /// Taking a shared point apart.
+    Detach,
+    /// Cutting a piece out of a drawing; the places clicked so far are in `App::cutting`.
+    CutOut,
 }
 
 impl Tool {
     /// Whether the points of the lines are shown to be clicked.
     pub fn uses_points(self) -> bool {
-        matches!(self, Tool::Reshape | Tool::Grade | Tool::Equate(_) | Tool::Insert | Tool::Delete | Tool::Notch | Tool::Straight(_) | Tool::Curve)
+        matches!(self, Tool::Reshape | Tool::Grade | Tool::Equate(_) | Tool::Insert | Tool::Delete | Tool::Notch | Tool::Straight(_) | Tool::Curve | Tool::Attach(_) | Tool::Detach)
     }
 }
 
@@ -245,6 +251,15 @@ pub struct Seam {
     pub sheet: Id,
     pub at: Pt,
     pub wide: [String; 2],
+}
+
+/// A piece that is being cut out of a drawing.
+pub struct Cutting {
+    pub sheet: Id,
+    pub places: Vec<Pt>,
+    /// The outline so far.
+    pub outline: Vec<Pt>,
+    pub name: String,
 }
 
 type KnownSizes = (std::sync::Arc<Vec<u8>>, i64, Vec<Axis>);
@@ -317,6 +332,7 @@ pub struct App {
     pub updates: updater::Updater,
     pub assistant: Assistant,
     pub seam: Option<Seam>,
+    pub cutting: Option<Cutting>,
     ask: Box<dyn Ask>,
     recovery: PathBuf,
     running: Option<std::fs::File>,
@@ -464,6 +480,9 @@ fn action(id: &str) -> Option<Act> {
         "scale_1" => |a| a.view.scale = TRUE_SIZE,
         "curve_points" => |a| a.show.curve_points ^= true,
         "display_seam_cut_lines" | "cut_piece" => |a| a.show.seams ^= true,
+        "attach" => |a| a.take_up(Tool::Attach(None), "Click the end of a line, then the point it should go to"),
+        "detach" => |a| a.take_up(Tool::Detach, "Click a line close to the point it shares with another line"),
+        "piece_seam" => |a| a.take_up(Tool::CutOut, "Click inside each area of the piece. Enter makes the piece, Esc stops"),
         "line_seam" => |a| a.take_up(Tool::Seam, "Click a line to set its seam allowance"),
         "notches" => |a| a.show.notches ^= true,
         "title_block" => |a| a.show.titles ^= true,
@@ -556,6 +575,7 @@ impl App {
             updates: updater::Updater::new("modaros.exe").in_words(tr),
             assistant: Assistant::default(),
             seam: None,
+            cutting: None,
             rename: None,
             picked: None,
             drag: None,
@@ -977,6 +997,19 @@ impl App {
             }
             Tool::ZoomBox => {}
             Tool::Seam => self.pick_seam(at, on),
+            Tool::Attach(from) => {
+                if self.pick(at, on) {
+                    self.attach(from);
+                }
+            }
+            Tool::Detach => {
+                if self.pick(at, on) {
+                    if let (Some(p), Some((_, here))) = (self.picked.take(), self.here(at, on)) {
+                        self.reshape("Detach", |m, _| m.detach_point(p, here).map(|()| "Detached. The line has a point of its own now".into()));
+                    }
+                }
+            }
+            Tool::CutOut => self.add_area(at, on),
             Tool::Compare => self.pick_side(at, on),
             Tool::Reshape => {
                 self.pick(at, on);
@@ -1118,6 +1151,49 @@ impl App {
         };
         let (sheet, at, reach) = (s.sheet, s.at, 8.0 / self.view.scale);
         self.reshape("Line Seam", |p, unit| p.set_seam(sheet, at, reach, (d, f)).map(|()| format!("Seam allowance: {} to {}", unit.show(d), unit.show(f))));
+    }
+
+    /// The second click of Attach, or the first when there is none yet.
+    fn attach(&mut self, from: Option<Picked>) {
+        let Some(from) = from else {
+            self.tool = Tool::Attach(self.picked);
+            self.help = "Now click the point it should go to".into();
+            return;
+        };
+        let Some(to) = self.picked.take() else { return };
+        self.reshape("Attach", |p, _| p.attach(from, to).map(|()| "Attached. The lines share this point now".into()));
+        self.tool = Tool::Attach(None);
+    }
+
+    /// Adds the area around a place to the piece that is being cut out, or takes it away again.
+    fn add_area(&mut self, at: Pt, on: Option<Id>) {
+        let Some((sheet, here)) = self.here(at, on) else { return };
+        let mut c = self.cutting.take().filter(|c| c.sheet == sheet).unwrap_or_else(|| Cutting { sheet, places: Vec::new(), outline: Vec::new(), name: self.pattern().free_name() });
+        let places: Vec<Pt> = c.places.iter().copied().chain([here]).collect();
+        match self.pattern().area_around(sheet, &places) {
+            Ok(sides) => {
+                c.outline = sides.iter().flat_map(|s| s.1.pts[..s.1.pts.len() - 1].iter().copied()).collect();
+                c.places = if c.outline.is_empty() { Vec::new() } else { places };
+                self.help = "Click more areas, or an area again to take it away. Enter makes the piece, Esc stops".into();
+            }
+            Err(e) => self.help = e,
+        }
+        self.cutting = Some(c).filter(|c| !c.places.is_empty());
+    }
+
+    /// Makes the piece of the chosen areas.
+    pub fn finish_cutting(&mut self) {
+        let Some(c) = self.cutting.take() else { return };
+        let before = self.ids();
+        let undo = self.history.shared();
+        self.reshape("Seam", |p, _| p.cut_out(c.sheet, &c.places, &c.name).map(|()| format!("Made: {}", c.name.trim())));
+        if std::sync::Arc::ptr_eq(&undo, &self.history.shared()) {
+            // Not possible: the choice stays, with the reason in the help line.
+            self.cutting = Some(c);
+        } else {
+            self.show_new(&before);
+            self.fit_all();
+        }
     }
 
     /// The clicked sheet, made current, and the place on it.
@@ -1318,6 +1394,7 @@ impl App {
     /// Esc: puts the tool away.
     pub fn stop_tool(&mut self) {
         self.curve.clear();
+        self.cutting = None;
         self.seam = None;
         (self.assistant.first, self.assistant.fit) = (None, None);
         self.table = None;
@@ -1370,7 +1447,7 @@ pub fn shortcut_hit(c: &Catalog, page: u8, events: &[Event], typing: bool) -> Op
                     _ => {}
                 }
                 if let Some(ch) = is_symbol(t) {
-                    if let Some(k) = in_order(c, page).into_iter().find(|k| is_symbol(&k.shown) == Some(ch)) {
+                    if let Some(k) = in_order(c, page).into_iter().find(|k| is_symbol(&k.shown) == Some(ch) || k.keys.iter().any(|s| *s == plain(s.key) && is_symbol(s.key.symbol_or_name()) == Some(ch))) {
                         return Some(k.id);
                     }
                 }

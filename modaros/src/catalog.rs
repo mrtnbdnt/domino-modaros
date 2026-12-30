@@ -73,7 +73,9 @@ const READY: &[&str] = &[
     // F1, F2
     "straight", "semi_circular", "notches_notch",
     // F3
-    "reshape", "insert_point", "deletion",
+    "reshape", "insert_point", "deletion", "attach", "detach",
+    // F4
+    "piece_seam",
     // Seam allowance
     "display_seam_cut_lines", "cut_piece", "line_seam",
     // F6

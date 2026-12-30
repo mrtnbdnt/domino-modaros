@@ -69,7 +69,8 @@ fn cut_of(s: &Sheet) -> Option<(Vec<Pt>, Lies)> {
     lines.max_by(|a, b| geom::area(a).total_cmp(&geom::area(b))).map(|l| (l, Lies { grain: grain.unwrap_or(0.0), over: false }))
 }
 
-/// How many of each piece the first variant of a model asks for, by the record of the piece.
+/// How many of each piece the first variant of a model asks for, by the record of the piece. Pieces that were cut
+/// out in Modaros stand behind the variant and are not on its list yet: one for each garment, of the main cloth.
 fn counts(m: &Model) -> HashMap<i64, (u32, u32, String)> {
     let mut out: HashMap<i64, (u32, u32, String)> = HashMap::new();
     let Some((var, _)) = m.of_kind("Var").next() else { return out };
@@ -87,6 +88,12 @@ fn counts(m: &Model) -> HashMap<i64, (u32, u32, String)> {
         }
         let e = out.entry(piece).or_default();
         *e = (e.0 + all.0, e.1 + all.1, all.2);
+    }
+    let mut cloths: HashMap<&str, usize> = HashMap::new();
+    out.values().filter(|c| c.0 + c.1 > 0).for_each(|c| *cloths.entry(c.2.as_str()).or_default() += 1);
+    let main = cloths.into_iter().max_by(|a, b| a.1.cmp(&b.1).then(b.0.cmp(a.0))).map(|c| c.0.to_string()).unwrap_or_default();
+    for (k, _) in m.of_kind("Piec").filter(|(k, _)| *k > var) {
+        out.entry(k).or_insert((1, 0, main.clone()));
     }
     out
 }

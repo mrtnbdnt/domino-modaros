@@ -63,6 +63,9 @@ pub fn show(app: &mut App, ui: &mut Ui, z: &Zones) -> Chosen {
             Tool::Straight(_) => "straight",
             Tool::Curve => "semi_circular",
             Tool::Seam => "line_seam",
+            Tool::Attach(_) => "attach",
+            Tool::Detach => "detach",
+            Tool::CutOut => "piece_seam",
             Tool::Compare => "assistant",
             _ => "hand",
         };
@@ -204,6 +207,20 @@ pub fn windows(app: &mut App, ctx: &egui::Context) {
         app.seam = Some(s);
         if ok {
             app.apply_seam();
+        }
+    }
+    if let Some(mut c) = app.cutting.take() {
+        let mut ok = false;
+        egui::Window::new(tr("New piece")).collapsible(false).resizable(false).anchor(Align2::LEFT_TOP, app.desk.left_top().to_vec2() + egui::vec2(8.0, 8.0)).show(ctx, |ui| {
+            ui.horizontal(|ui| {
+                ui.label(tr("Name"));
+                let t = ui.add(egui::TextEdit::singleline(&mut c.name).desired_width(160.0));
+                ok = (t.lost_focus() && enter) || ui.button(tr("Make piece")).clicked();
+            });
+        });
+        app.cutting = Some(c);
+        if ok {
+            app.finish_cutting();
         }
     }
     if app.about {
