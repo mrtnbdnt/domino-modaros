@@ -42,7 +42,7 @@ impl Curve {
         self.at_dir(s).0
     }
 
-    fn at_dir(&self, s: f64) -> (Pt, f64) {
+    pub(crate) fn at_dir(&self, s: f64) -> (Pt, f64) {
         let mut left = s;
         let n = self.path.len();
         for (k, w) in self.path.windows(2).enumerate() {
@@ -131,7 +131,7 @@ impl Curve {
 
     /// Point at a position counted in sections: 2.5 is halfway along the third. Carries on straight
     /// past either end.
-    fn at_section(&self, u: f64) -> Pt {
+    pub(crate) fn at_section(&self, u: f64) -> Pt {
         let n = self.knots.len();
         if n < 2 {
             return self.path.first().copied().unwrap_or_default();
@@ -149,6 +149,27 @@ impl Curve {
         let f = a as f64 + (u - k as f64) * (b - a) as f64;
         let i = (f.floor() as usize).min(self.path.len() - 2);
         lerp(self.path[i], self.path[i + 1], f - i as f64)
+    }
+
+    /// The position, counted in sections, of the place nearest to `p`.
+    pub(crate) fn section(&self, p: Pt) -> f64 {
+        let mut left = self.locate(p).0;
+        if self.by_share {
+            return left / self.len().max(1e-9);
+        }
+        let mut f = self.path.len() as f64 - 1.0;
+        for (i, w) in self.path.windows(2).enumerate() {
+            let d = w[0].dist(w[1]);
+            if d > 1e-9 && left <= d {
+                f = i as f64 + left / d;
+                break;
+            }
+            left -= d;
+        }
+        let last = self.knots.len().saturating_sub(2);
+        let k = self.knots.windows(2).position(|w| f <= w[1] as f64).unwrap_or(last);
+        let (a, b) = (self.knots[k] as f64, self.knots[k + 1] as f64);
+        k as f64 + if b > a { (f - a) / (b - a) } else { 0.0 }
     }
 
     fn crossings(&self, o: &Curve) -> Vec<Pt> {

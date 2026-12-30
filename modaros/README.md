@@ -17,6 +17,11 @@ together with Domino-Marker Making.
 - **Reshape** (`F3`, then `r`): drag a point, or click it and type the X and Y distance. Lines, notches and
   pieces linked to the point follow. Points that Modaros works out from others say why they cannot be moved.
 - Redo with `Ctrl+Y`.
+- **Insert Point** (`F3`, then `Alt+7`): click on a line to add a point.
+- **Deletion** (`F3`, then `Del`): click a point, a notch or a line to delete it. Modaros says so when something
+  else still needs it.
+- **Straight** (`F1`, then `0`): click the two ends of a line. Click a point to join the line to it.
+- **Notch** (`F2`, then `c`): click on a line. The notch points into the piece.
 - **Nest** (`F9`): all sizes on top of each other, or one of them.
 - **Control** (`Ctrl+G`), then click a point: a table of how far it moves in each size. Type new numbers and press
   Apply. The base size stays as it is.
@@ -24,7 +29,7 @@ together with Domino-Marker Making.
 
 ## Not ready yet
 
-The other drawing, piece, grading and measuring tools are in their places but answer "not ready yet". Modaros
+Drawing curves and the other line, piece, grading and measuring tools are in their places but answer "not ready yet". Modaros
 cannot write `.MDL` files yet, so keep Modaris for finished work.
 
 After opening a model, Modaros lists anything in it that is not shown.

@@ -56,6 +56,10 @@ pub fn show(app: &mut App, ui: &mut Ui, z: &Zones) -> Chosen {
             Tool::Reshape => "COM_RESHAPE",
             Tool::Grade => "COM_GRAD_CL",
             Tool::Equate(_) => "COM_REPORT_REGLE_XY",
+            Tool::Insert => "COM_INSERT_PT",
+            Tool::Delete => "COM_SUPPRIME",
+            Tool::Notch => "COM_ADDCRAN",
+            Tool::Straight(_) => "COM_DROITE",
             _ => "hand",
         };
         glyph::paint(&p, z.active.shrink(6.0), icon);

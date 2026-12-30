@@ -17,10 +17,14 @@ impl Ask for Quiet {
 }
 
 fn opened(name: &str) -> App {
+    opened_with(name, square())
+}
+
+fn opened_with(name: &str, m: Mdl) -> App {
     let d = std::env::temp_dir().join(format!("modaros-reshape-{}-{name}", std::process::id()));
     std::fs::create_dir_all(&d).unwrap();
     let f = d.join("sq.mdl");
-    std::fs::write(&f, square().b).unwrap();
+    std::fs::write(&f, m.b).unwrap();
     let mut a = App::new(Box::new(Quiet), d.join("recovery"));
     a.open(&f);
     a.notes.clear();
@@ -142,4 +146,42 @@ fn nest_follows_the_model() {
     a.run("COM_PLANCHE", "0");
     a.refresh_nest();
     assert!(a.nest.is_none());
+}
+
+#[test]
+fn draw_and_delete_with_the_tools() {
+    let mut a = opened_with("draw", listed());
+    let count = |a: &App| a.pattern().sheets[0].objects.len();
+    let n = count(&a);
+    a.run("COM_DROITE", "0");
+    let (p, on) = desk(&a, 50., 20.);
+    a.click(p, on);
+    a.click(p + Pt::new(20., 10.), on);
+    assert_eq!((count(&a), a.help.as_str(), a.tool), (n + 1, "Line drawn", Tool::Straight(None)));
+    a.run("COM_SUPPRIME", "0");
+    a.click(p + Pt::new(10., 5.), on);
+    assert_eq!((count(&a), a.help.as_str()), (n, "Line deleted"));
+    a.run("COM_UNDO", "0");
+    assert_eq!(count(&a), n + 1);
+    // The first end is forgotten when something else happens in between.
+    a.run("COM_DROITE", "0");
+    a.click(p, on);
+    a.run("COM_UNDO", "0");
+    assert_eq!((count(&a), a.tool), (n, Tool::Straight(None)));
+    a.click(p, None);
+    assert_eq!(a.tool, Tool::Straight(None));
+}
+
+#[test]
+fn drawing_shortcuts() {
+    let a = opened("keys");
+    for (page, key, modifiers, want) in [
+        (1, Key::Num0, Modifiers::NONE, "COM_DROITE"),
+        (2, Key::C, Modifiers::NONE, "COM_ADDCRAN"),
+        (3, Key::Delete, Modifiers::NONE, "COM_SUPPRIME"),
+        (3, Key::Num7, Modifiers::ALT, "COM_INSERT_PT"),
+    ] {
+        let e = Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers };
+        assert_eq!(shortcut_hit(&a.catalog, page, &[e], false).map(|h| h.0).as_deref(), Some(want));
+    }
 }

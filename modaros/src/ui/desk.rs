@@ -64,6 +64,13 @@ pub fn show(app: &mut App, ui: &mut Ui, z: &Zones) {
     if matches!(app.tool, Tool::Grade | Tool::Equate(_)) {
         picked(app, &p, None);
     }
+    if let (Tool::Straight(Some(from)), Some(m)) = (app.tool, mouse) {
+        if let Some(s) = app.pattern().sheet(from.sheet) {
+            let a = app.view.to_screen(d, s.to_desk(from.at));
+            p.line_segment([a, m], Stroke::new(1.0, theme::WARN));
+            p.circle_stroke(a, if from.on.is_some() { 6.0 } else { 2.0 }, Stroke::new(2.0, theme::WARN));
+        }
+    }
     if app.tool == Tool::Reshape {
         picked(app, &p, mouse.or(ui.input(|i| i.pointer.latest_pos())));
         let panning = ui.input(|i| i.key_down(egui::Key::Space));
@@ -176,7 +183,7 @@ fn draw_sheet(app: &App, p: &Painter, s: &Sheet, r: Rect) {
                 inside.add(Shape::line(path.iter().map(|&q| at(q)).collect(), Stroke::new(1.2, c)));
                 let marks = marked(&pts.iter().map(|q| at(q.at)).collect::<Vec<_>>());
                 for (q, mark) in pts.iter().zip(marks) {
-                    let movable = matches!(app.tool, Tool::Reshape | Tool::Grade | Tool::Equate(_)) && (q.rec.is_some() || s.from.is_none());
+                    let movable = app.tool.uses_points() && (q.rec.is_some() || s.from.is_none());
                     if movable {
                         inside.rect_filled(Rect::from_center_size(at(q.at), vec2(5.0, 5.0)), 0.0, if q.corner { theme::ACCENT } else { theme::RED });
                         continue;

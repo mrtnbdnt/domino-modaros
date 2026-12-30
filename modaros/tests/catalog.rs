@@ -60,7 +60,7 @@ fn parity_keeps_hand_set_status() {
     let c = Catalog::load();
     let first = parity_table(&c, "");
     assert!(first.contains("| Straight |"));
-    let edited: String = first.lines().map(|l| if l.contains("| Straight |") { l.replace("not started", "checked against Modaris") } else { l.into() }).collect::<Vec<_>>().join("\n");
+    let edited: String = first.lines().map(|l| if l.contains("| Straight |") { l.replace("| done |", "| checked against Modaris |") } else { l.into() }).collect::<Vec<_>>().join("\n");
     let again = parity_table(&c, &edited);
     let row = again.lines().find(|l| l.contains("| Straight |")).unwrap();
     assert!(row.contains("checked against Modaris"), "{row}");

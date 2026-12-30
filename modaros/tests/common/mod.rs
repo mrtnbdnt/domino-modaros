@@ -186,3 +186,34 @@ pub fn graded_two() -> (Mdl, i32, i32) {
     m.rec("NId", &[("id", N(&[1, 2])), ("ref", L(&p))]);
     (m, p[0], p[1])
 }
+
+/// A 100 x 50 piece with the lists a real model has. The bottom is a curve through (50, -10); points on it
+/// at a quarter (section 0.5) and three quarters (1.5), the last with a notch.
+pub fn listed() -> Mdl {
+    let mut m = Mdl::new();
+    let md = m.rec("Mod", &[("cur", N1(1))]);
+    let g = m.rec("Geom", &[("Mod", I(md))]);
+    let pc = m.rec("Piec", &[("Geom", I(g)), ("m", S("base"))]);
+    let c = m.rec("Cont", &[("Piec", I(pc)), ("ferme", N1(1))]);
+    let p = [(0., 0.), (50., -10.), (100., 0.), (100., 50.), (0., 50.)].map(|(x, y)| m.pt(g, x, y));
+    let mut lines = Vec::new();
+    for l in [&[p[0], p[1], p[2]][..], &[p[2], p[3]], &[p[3], p[4]], &[p[4], p[0]]] {
+        let car = if l.len() == 3 { vec![1, 0, 1] } else { vec![1, 1] };
+        let own: Vec<i32> = (0..l.len() as i32).collect();
+        let sc = m.rec("Sc", &[("ev", N(&own)), ("Lieu", L(l)), ("car", N(&car))]);
+        let k = m.rec("Crb", &[("Geom", I(g)), ("Sc", I(sc)), ("m", S("base"))]);
+        m.rec("Mrg", &[("Cont", I(c)), ("d", I(0)), ("f", I(k)), ("ld", I(l[0])), ("lf", I(*l.last().unwrap()))]);
+        lines.push(k);
+    }
+    let on = [0.5, 1.5].map(|u| {
+        let r = m.rec("Reg", &[("x", G(&[u]))]);
+        m.rec("Lieu", &[("Crb", I(lines[0])), ("Geom", I(g)), ("Reg", I(r)), ("m", S("base"))])
+    });
+    let v = m.rec("Vect", &[("Crb", I(lines[0])), ("Geom", I(g)), ("Lieu", I(on[1])), ("a", F(std::f32::consts::FRAC_PI_2))]);
+    let n = m.rec("Cran", &[("Crb", I(lines[0])), ("Vect", I(v)), ("m", S("base")), ("p", F(8.))]);
+    m.rec("IntPiec", &[("Cri", L(&[n])), ("Ci", L(&[])), ("Pi", L(&[on[0]])), ("sens", N(&[1])), ("Piec", I(pc))]);
+    m.rec("Chp", &[("ch", S("SQ")), ("nom", S("#nom")), ("ref", I(pc))]);
+    let all: Vec<i32> = p.into_iter().chain(lines).chain(on).chain([v, n]).collect();
+    m.rec("NId", &[("id", N(&(1..=all.len() as i32).collect::<Vec<_>>())), ("ref", L(&all))]);
+    m
+}

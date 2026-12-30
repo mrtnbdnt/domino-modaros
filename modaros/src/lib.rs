@@ -1,6 +1,7 @@
 //! Modaros: garment pattern making.
 pub mod app;
 pub mod catalog;
+pub mod draw;
 pub mod dxf;
 pub mod edit;
 pub mod grade;

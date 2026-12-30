@@ -1,6 +1,7 @@
 //! What the program knows and does. The window parts in `ui` only show it and call `run`.
 
 use crate::catalog::{is_ready, Catalog, Command, Entry, Shortcut};
+use crate::draw::Spot;
 use crate::edit::Picked;
 use crate::geom::{BBox, Pt};
 use crate::grade::{self, Axis, Move};
@@ -188,6 +189,21 @@ pub enum Tool {
     Grade,
     /// Copying the grading of one point to others; holds the first.
     Equate(Option<Picked>),
+    /// Adding points to lines.
+    Insert,
+    /// Deleting points, notches and lines.
+    Delete,
+    /// Adding notches to lines.
+    Notch,
+    /// Drawing straight lines; holds the first end.
+    Straight(Option<Spot>),
+}
+
+impl Tool {
+    /// Whether the points of the lines are shown to be clicked.
+    pub fn uses_points(self) -> bool {
+        matches!(self, Tool::Reshape | Tool::Grade | Tool::Equate(_) | Tool::Insert | Tool::Delete | Tool::Notch | Tool::Straight(_))
+    }
 }
 
 /// What is shown on the sheets.
@@ -343,6 +359,10 @@ fn action(id: &str) -> Option<Act> {
             a.tool = Tool::Reshape;
             a.help = "Drag a point to its new place, or click it and type the distance".into();
         },
+        "COM_INSERT_PT" => |a| a.take_up(Tool::Insert, "Click on a line to add a point there"),
+        "COM_SUPPRIME" => |a| a.take_up(Tool::Delete, "Click a point, a notch or a line to delete it"),
+        "COM_ADDCRAN" => |a| a.take_up(Tool::Notch, "Click on a line to put a notch there"),
+        "COM_DROITE" => |a| a.take_up(Tool::Straight(None), "Click the first end of the line. Click a point to join the line to it"),
         "COM_GRAD_CL" => |a| {
             if a.sizes().is_empty() {
                 a.help = "This sheet has no sizes".into();
@@ -679,6 +699,10 @@ impl App {
         if matches!(self.tool, Tool::Arrange(Some(_))) {
             self.tool = Tool::Arrange(None);
         }
+        // After an undo the first end may be on a point that is gone.
+        if matches!(self.tool, Tool::Straight(Some(_))) {
+            self.tool = Tool::Straight(None);
+        }
         if self.picked.is_some_and(|k| self.pattern().position(k).is_none()) {
             self.picked = None;
         }
@@ -896,6 +920,7 @@ impl App {
                     self.equate(from);
                 }
             }
+            Tool::Insert | Tool::Delete | Tool::Notch | Tool::Straight(_) => self.draw(at, on),
         }
     }
 
@@ -936,21 +961,50 @@ impl App {
         }
     }
 
+    /// Changes a shape and says what was done, why not, or that an outline needs a look.
+    fn reshape(&mut self, label: &str, f: impl FnOnce(&mut Pattern, Unit) -> Result<String, String>) {
+        let outlines = |a: &App| notes(a.pattern()).into_iter().find(|n| n.starts_with("Outlines to check"));
+        let (before, unit) = (outlines(self), self.unit);
+        let said = match self.history.try_edit(label, |p| f(p, unit)) {
+            Err(e) => e,
+            Ok(done) => match outlines(self).filter(|n| Some(n) != before.as_ref()) {
+                Some(n) => format!("{done}, but look at this: {n}. Ctrl+Z takes it back"),
+                None => done,
+            },
+        };
+        self.tidy();
+        self.help = said;
+    }
+
+    /// A click with one of the drawing tools.
+    fn draw(&mut self, at: Pt, on: Option<Id>) {
+        let Some(sheet) = on else { return };
+        self.set_current(sheet);
+        let reach = 8.0 / self.view.scale;
+        let Some(here) = self.pattern().sheet(sheet).map(|s| s.from_desk(at)) else { return };
+        match self.tool {
+            Tool::Insert => self.reshape("Insert Point", |p, _| p.insert_point(sheet, here, reach).map(|_| "Point added".into())),
+            Tool::Delete => self.reshape("Deletion", |p, _| p.delete_at(sheet, here, reach).map(|what| format!("{what} deleted"))),
+            Tool::Notch => self.reshape("Notch", |p, _| p.add_notch(sheet, here, reach).map(|()| "Notch added".into())),
+            Tool::Straight(None) => {
+                self.tool = Tool::Straight(Some(self.pattern().spot(sheet, here, reach)));
+                self.help = "Now click the other end. Esc stops".into();
+            }
+            Tool::Straight(Some(from)) => {
+                let to = self.pattern().spot(sheet, here, reach);
+                self.reshape("Straight", |p, _| p.add_line(from, to).map(|()| "Line drawn".into()));
+                self.tool = Tool::Straight(None);
+            }
+            _ => {}
+        }
+    }
+
     fn move_picked(&mut self, by: Pt) {
         let Some(k) = self.picked else { return };
         if by == Pt::new(0.0, 0.0) {
             return;
         }
-        let outlines = |a: &App| notes(a.pattern()).into_iter().find(|n| n.starts_with("Outlines to check"));
-        let before = outlines(self);
-        self.help = match self.history.try_edit("Reshape", |p| p.move_point(k, by)) {
-            Err(e) => e,
-            Ok(()) => match outlines(self).filter(|n| Some(n) != before.as_ref()) {
-                Some(n) => format!("Moved, but look at this: {n}. Ctrl+Z takes it back"),
-                None => format!("Moved: X {}   Y {}", self.unit.show(by.x), self.unit.show(by.y)),
-            },
-        };
-        self.tidy();
+        self.reshape("Reshape", |p, unit| p.move_point(k, by).map(|()| format!("Moved: X {}   Y {}", unit.show(by.x), unit.show(by.y))));
     }
 
     /// The size axes of the current sheet.
@@ -1074,6 +1128,12 @@ impl App {
         let work: Vec<_> = axis.sizes.iter().map(|z| (src.clone(), axis.step(z))).map(|(b, s)| std::thread::spawn(move || import::read_size(b, s))).collect();
         let sheets = work.into_iter().map(|w| w.join().ok().and_then(Result::ok).map_or_else(BTreeMap::new, |p| p.sheets.into_iter().filter_map(|s| Some((s.from?, s))).collect())).collect();
         self.nest = Some(Nest { of: src, axis, sheets });
+    }
+
+    fn take_up(&mut self, tool: Tool, help: &str) {
+        self.stop_tool();
+        self.tool = tool;
+        self.help = help.into();
     }
 
     /// Esc: puts the tool away.

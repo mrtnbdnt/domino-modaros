@@ -233,6 +233,11 @@ impl Store {
         self.was.iter().position(|&w| w == was && w > 0).map(|k| k as i64)
     }
 
+    /// The number a record had when the file was read; 0 for a new one.
+    pub fn was(&self, now: i64) -> i64 {
+        usize::try_from(now).ok().and_then(|n| self.was.get(n)).copied().unwrap_or(0)
+    }
+
     /// Adds a copy of record `k` just in front of record `before`, takes over that number and returns it.
     /// Records in these files only point back to earlier ones, so a new one must stand before
     /// whatever will use it, and its pattern `k` must stand before it.
