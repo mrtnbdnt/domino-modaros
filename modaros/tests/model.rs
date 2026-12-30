@@ -3,7 +3,7 @@ use modaros::model::*;
 
 fn boxed(p: &mut Pattern, name: &str, w: f64, h: f64) -> Id {
     let id = p.add_sheet(name);
-    let pts = [(0., 0.), (w, 0.), (w, h), (0., h)].map(|(x, y)| LinePt { at: Pt::new(x, y), corner: true }).to_vec();
+    let pts = [(0., 0.), (w, 0.), (w, h), (0., h)].map(|(x, y)| LinePt { at: Pt::new(x, y), corner: true, rec: None }).to_vec();
     p.add_object(id, Shape::Line { pts, closed: true });
     id
 }

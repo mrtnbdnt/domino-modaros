@@ -59,6 +59,20 @@ pub fn show(app: &mut App, ui: &mut Ui, z: &Zones) {
     }
     p.rect_stroke(d, 4.0, Stroke::new(1.0, Color32::from_white_alpha(50)), StrokeKind::Outside);
 
+    if app.tool == Tool::Reshape {
+        picked(app, &p, mouse.or(ui.input(|i| i.pointer.latest_pos())));
+        let panning = ui.input(|i| i.key_down(egui::Key::Space));
+        if resp.drag_started_by(PointerButton::Primary) && !panning {
+            if let Some(m) = ui.input(|i| i.pointer.press_origin()) {
+                app.drag_start(app.view.to_model(d, m), sheet_at(app, m));
+            }
+        }
+        if resp.drag_stopped_by(PointerButton::Primary) {
+            if let Some(m) = resp.interact_pointer_pos() {
+                app.drag_end(app.view.to_model(d, m));
+            }
+        }
+    }
     if app.tool == Tool::ZoomBox {
         ui.ctx().set_cursor_icon(if resp.hovered() { egui::CursorIcon::ZoomIn } else { egui::CursorIcon::Default });
         if let (Some(a), Some(b)) = (ui.input(|i| i.pointer.press_origin()), ui.input(|i| i.pointer.latest_pos())) {
@@ -87,6 +101,21 @@ pub fn show(app: &mut App, ui: &mut Ui, z: &Zones) {
         if let Some(m) = resp.interact_pointer_pos() {
             app.click(app.view.to_model(d, m), sheet_at(app, m));
         }
+    }
+}
+
+/// The picked point, and where it is being dragged to.
+fn picked(app: &App, p: &Painter, mouse: Option<Pos2>) {
+    let Some(k) = app.picked else { return };
+    let Some((s, q)) = app.pattern().sheet(k.sheet).zip(app.pattern().position(k)) else { return };
+    let at = app.view.to_screen(app.desk, s.to_desk(q));
+    p.circle_stroke(at, 6.0, Stroke::new(2.0, theme::WARN));
+    if let (Some(from), Some(m)) = (app.drag, mouse) {
+        let to = at + (m - app.view.to_screen(app.desk, from));
+        p.line_segment([at, to], Stroke::new(1.0, theme::WARN));
+        cross(p, to, theme::WARN);
+        let by = app.view.to_model(app.desk, m) - from;
+        p.text(to + vec2(10.0, -10.0), Align2::LEFT_BOTTOM, format!("X {}   Y {}", app.unit.show(by.x), app.unit.show(by.y)), FontId::proportional(12.0), theme::TEXT);
     }
 }
 
@@ -122,6 +151,11 @@ fn draw_sheet(app: &App, p: &Painter, s: &Sheet, r: Rect) {
                 inside.add(Shape::line(path.iter().map(|&q| at(q)).collect(), Stroke::new(1.2, c)));
                 let marks = marked(&pts.iter().map(|q| at(q.at)).collect::<Vec<_>>());
                 for (q, mark) in pts.iter().zip(marks) {
+                    let movable = app.tool == Tool::Reshape && (q.rec.is_some() || s.from.is_none());
+                    if movable {
+                        inside.rect_filled(Rect::from_center_size(at(q.at), vec2(5.0, 5.0)), 0.0, if q.corner { theme::ACCENT } else { theme::RED });
+                        continue;
+                    }
                     if q.corner && !mark {
                         continue;
                     }

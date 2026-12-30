@@ -55,12 +55,18 @@ struct Import<'a> {
 }
 
 impl Import<'_> {
-    fn put(&mut self, sheet: Id, layers: &str, shape: Shape) {
+    fn put(&mut self, sheet: Id, layers: &str, shape: Shape, rec: Option<i64>) {
         let l = layers.split(',').next().map(str::trim).filter(|s| !s.is_empty()).unwrap_or("Base");
         let layer = layer(&mut self.p, l);
         let id = self.p.new_id();
         if let Some(s) = self.p.sheet_mut(sheet) {
-            s.objects.push(Object { id, layer, shape });
+            s.objects.push(Object { id, layer, shape, rec });
+        }
+    }
+
+    fn link(&mut self, sheet: Id, rec: i64) {
+        if let Some(s) = self.p.sheet_mut(sheet) {
+            s.from = Some(rec);
         }
     }
 
@@ -75,7 +81,7 @@ impl Import<'_> {
     fn line(&mut self, sheet: Id, k: i64) {
         let l = self.layers_of(k);
         match self.r.shape_of_curve(k) {
-            Ok(s) => self.put(sheet, &l, s),
+            Ok(s) => self.put(sheet, &l, s, Some(k)),
             Err(_) => self.miss("lines"),
         }
     }
@@ -83,7 +89,7 @@ impl Import<'_> {
     fn notch(&mut self, sheet: Id, k: i64) {
         let Some(o) = self.m.obj(k) else { return };
         match self.r.vector(o.int("Vect")) {
-            Ok((at, angle)) => self.put(sheet, &self.layers_of(k), Shape::Notch { at, angle, depth: o.float("p").unwrap_or(5.0) }),
+            Ok((at, angle)) => self.put(sheet, &self.layers_of(k), Shape::Notch { at, angle, depth: o.float("p").unwrap_or(5.0) }, Some(k)),
             Err(_) => self.miss("notches"),
         }
     }
@@ -96,7 +102,7 @@ impl Import<'_> {
             Ok((a, t)) => {
                 let b = if to > 0 { self.r.point(to).ok() } else { None };
                 let b = b.unwrap_or(Pt::new(a.x + 100.0 * t.cos(), a.y + 100.0 * t.sin()));
-                self.put(sheet, &self.layers_of(k), Shape::Grain { a, b })
+                self.put(sheet, &self.layers_of(k), Shape::Grain { a, b }, Some(k))
             }
             Err(_) => self.miss("grain lines"),
         }
@@ -104,7 +110,7 @@ impl Import<'_> {
 
     fn point(&mut self, sheet: Id, k: i64) {
         match self.r.point(k) {
-            Ok(p) => self.put(sheet, &self.layers_of(k), Shape::Point(p)),
+            Ok(p) => self.put(sheet, &self.layers_of(k), Shape::Point(p), Some(k)),
             Err(_) => self.miss("points"),
         }
     }
@@ -126,6 +132,7 @@ fn from_mdl(b: Vec<u8>, name: &str) -> Result<Pattern, String> {
         let one = pieces.len() == 1;
         let title = if one { piece_name(pieces[0], gi) } else { m.name_of(g).unwrap_or_else(|| format!("sheet {}", gi + 1)) };
         let sheet = i.p.add_sheet(&title);
+        i.link(sheet, g);
 
         let mut used: HashSet<i64> = HashSet::new();
         for (_, s) in m.of_kind("Sc").chain(m.of_kind("Bz")) {
@@ -162,8 +169,9 @@ fn from_mdl(b: Vec<u8>, name: &str) -> Result<Pattern, String> {
                         continue;
                     }
                     let s = i.p.add_sheet(&title);
+                    i.link(s, pc);
                     let layers = i.layers_of(pc);
-                    i.put(s, &layers, Shape::Line { pts: o.points(), closed: true });
+                    i.put(s, &layers, Shape::Line { pts: o.points(), closed: true }, None);
                     let inner = m.of_kind("IntPiec").find(|(_, o)| o.int("Piec") == pc).map(|(_, o)| o);
                     if let Some(o) = inner {
                         o.ints("Ci").iter().for_each(|&k| i.line(s, k));
@@ -228,7 +236,7 @@ fn from_dxf(b: &[u8], name: &str) -> Result<Pattern, String> {
     for q in &r.pieces {
         let title = if q.size.is_empty() { q.name.clone() } else { format!("{} {}", q.name, q.size) };
         let s = p.add_sheet(&title);
-        let pts = q.outline.iter().map(|&at| LinePt { at, corner: true }).collect();
+        let pts = q.outline.iter().map(|&at| LinePt { at, corner: true, rec: None }).collect();
         p.add_object(s, Shape::Line { pts, closed: true });
         if let Some([a, b]) = q.grain {
             p.add_object(s, Shape::Grain { a, b });

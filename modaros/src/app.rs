@@ -1,6 +1,7 @@
 //! What the program knows and does. The window parts in `ui` only show it and call `run`.
 
 use crate::catalog::{is_ready, Catalog, Command, Entry, Shortcut};
+use crate::edit::Picked;
 use crate::geom::{BBox, Pt};
 use crate::layout::Bars;
 use crate::model::{History, Id, Pattern, Sheet, MARGIN};
@@ -120,6 +121,33 @@ pub enum Unit {
 }
 
 impl Unit {
+    /// A typed length in mm. A comma or a point may stand before the decimals.
+    pub fn read(self, text: &str) -> Option<f64> {
+        let v: f64 = match text.trim() {
+            "" => 0.0,
+            t => t.replace(',', ".").parse().ok()?,
+        };
+        let mm = match self {
+            Unit::Mm => v,
+            Unit::Mm10 => v / 10.0,
+            Unit::Cm => v * 10.0,
+            Unit::Inch(n) => v * 25.4 / n as f64,
+            Unit::InchFraction => v * 25.4,
+        };
+        mm.is_finite().then_some(mm)
+    }
+
+    /// What typed lengths are in.
+    pub fn name(self) -> String {
+        match self {
+            Unit::Mm => "mm".into(),
+            Unit::Mm10 => "1/10 mm".into(),
+            Unit::Cm => "cm".into(),
+            Unit::Inch(n) => format!("1/{n} in"),
+            Unit::InchFraction => "in".into(),
+        }
+    }
+
     /// A length in mm, written in this unit.
     pub fn show(self, mm: f64) -> String {
         let inch = mm / 25.4;
@@ -153,6 +181,8 @@ pub enum Tool {
     ZoomBox,
     /// Moving sheets; the point is where they were picked up, on the desk.
     Arrange(Option<Pt>),
+    /// Moving points.
+    Reshape,
 }
 
 /// What is shown on the sheets.
@@ -202,6 +232,12 @@ pub struct App {
     pub notes: Vec<String>,
     pub about: bool,
     pub rename: Option<Rename>,
+    /// The point picked with Reshape.
+    pub picked: Option<Picked>,
+    /// Where on the desk a drag of the picked point began.
+    pub drag: Option<Pt>,
+    /// The typed X and Y distances.
+    pub by: [String; 2],
     pub quitting: bool,
     ask: Box<dyn Ask>,
     recovery: PathBuf,
@@ -266,6 +302,10 @@ fn action(id: &str) -> Option<Act> {
                 }
             });
             a.fit_all();
+        },
+        "COM_RESHAPE" => |a| {
+            a.tool = Tool::Reshape;
+            a.help = "Drag a point to its new place, or click it and type the distance".into();
         },
         "COM_COPIE_FEUIL" => |a| {
             let ids = a.target();
@@ -405,6 +445,9 @@ impl App {
             notes: Vec::new(),
             about: false,
             rename: None,
+            picked: None,
+            drag: None,
+            by: Default::default(),
             quitting: false,
             ask,
             recovery,
@@ -513,6 +556,15 @@ impl App {
             self.page = n - 1;
             return;
         }
+        if id == "redo" {
+            let before = self.ids();
+            self.help = match self.history.redo() {
+                Some(l) => format!("Done again: {l}"),
+                None => "Nothing to redo".into(),
+            };
+            self.show_new(&before);
+            return;
+        }
         match action(id).filter(|_| is_ready(id)) {
             Some(f) => {
                 self.help.clear();
@@ -565,6 +617,9 @@ impl App {
         if matches!(self.tool, Tool::Arrange(Some(_))) {
             self.tool = Tool::Arrange(None);
         }
+        if self.picked.is_some_and(|k| self.pattern().position(k).is_none()) {
+            self.picked = None;
+        }
         // The current sheet is always one that can be seen.
         let current = self.pattern().current;
         if let Some(first) = self.only.as_ref().filter(|o| !current.is_some_and(|c| o.contains(&c))).and_then(|o| o.last().copied()) {
@@ -598,6 +653,8 @@ impl App {
         self.only = None;
         self.notes.clear();
         self.rename = None;
+        self.picked = None;
+        self.drag = None;
         self.tool = Tool::Select;
         file::clear_recovery(&self.recovery);
         self.fit_all();
@@ -756,11 +813,70 @@ impl App {
                 self.tool = Tool::Arrange(None);
             }
             Tool::ZoomBox => {}
+            Tool::Reshape => {
+                self.pick(at, on);
+            }
         }
+    }
+
+    /// Picks the point at a place on the desk. Returns whether there is one.
+    pub fn pick(&mut self, at: Pt, on: Option<Id>) -> bool {
+        self.drag = None;
+        self.picked = None;
+        let Some(sheet) = on else { return false };
+        self.set_current(sheet);
+        let reach = 8.0 / self.view.scale;
+        let Some(here) = self.pattern().sheet(sheet).map(|s| s.from_desk(at)) else { return false };
+        self.picked = self.pattern().point_near(sheet, here, reach);
+        self.help = match self.picked {
+            Some(_) => "Drag the point, or type the distance and press Enter".into(),
+            None => "No point that can be moved here. Points of worked-out outlines are moved on the sheet they come from".into(),
+        };
+        self.picked.is_some()
+    }
+
+    pub fn drag_start(&mut self, at: Pt, on: Option<Id>) {
+        if self.pick(at, on) {
+            self.drag = Some(at);
+        }
+    }
+
+    pub fn drag_end(&mut self, at: Pt) {
+        if let Some(from) = self.drag.take() {
+            self.move_picked(at - from);
+        }
+    }
+
+    /// Moves the picked point by the typed distances.
+    pub fn move_typed(&mut self) {
+        let [x, y] = [0, 1].map(|n| self.unit.read(&self.by[n]));
+        match (x, y) {
+            (Some(x), Some(y)) => self.move_picked(Pt::new(x, y)),
+            _ => self.help = "Type a number, for example 12.5 or -3".into(),
+        }
+    }
+
+    fn move_picked(&mut self, by: Pt) {
+        let Some(k) = self.picked else { return };
+        if by == Pt::new(0.0, 0.0) {
+            return;
+        }
+        let outlines = |a: &App| notes(a.pattern()).into_iter().find(|n| n.starts_with("Outlines to check"));
+        let before = outlines(self);
+        self.help = match self.history.try_edit("Reshape", |p| p.move_point(k, by)) {
+            Err(e) => e,
+            Ok(()) => match outlines(self).filter(|n| Some(n) != before.as_ref()) {
+                Some(n) => format!("Moved, but look at this: {n}. Ctrl+Z takes it back"),
+                None => format!("Moved: X {}   Y {}", self.unit.show(by.x), self.unit.show(by.y)),
+            },
+        };
+        self.tidy();
     }
 
     /// Esc: puts the tool away.
     pub fn stop_tool(&mut self) {
+        self.picked = None;
+        self.drag = None;
         self.tool = Tool::Select;
         self.help.clear();
     }
@@ -836,6 +952,9 @@ pub fn shortcut_hit(c: &Catalog, page: u8, events: &[Event], typing: bool) -> Op
         let same = |k: &Shortcut| k.key == s.key && k.ctrl == s.ctrl && k.alt == s.alt && (k.shift == s.shift || s.ctrl || s.alt);
         if let Some(k) = in_order(c, page).into_iter().find(|k| k.keys.iter().any(same)) {
             return Some((k.id, k.arg));
+        }
+        if s == ctrl(Key::Y) {
+            return own("redo");
         }
         if s == plain(Key::S) {
             return own("COM_SELECTION");

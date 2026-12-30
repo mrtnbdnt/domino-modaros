@@ -94,7 +94,9 @@ pub fn parse(b: &[u8]) -> Result<Pattern, String> {
     if h.modaros > VERSION {
         return Err("it was made by a newer version of Modaros.".into());
     }
-    serde_json::from_slice::<Body>(b).map(|b| b.pattern).map_err(bad)
+    let mut p = serde_json::from_slice::<Body>(b).map(|b| b.pattern).map_err(bad)?;
+    p.relink();
+    Ok(p)
 }
 
 /// `%LOCALAPPDATA%\Modaros\recovery`

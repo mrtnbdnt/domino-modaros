@@ -96,6 +96,8 @@ const READY: &[&str] = &[
     "COM_AUTOSAVE", "COM_mm", "COM_mm_10", "COM_cm", "COM_inch_10", "COM_inch_16", "COM_inch_32", "COM_inch_fract_",
     // Config., Help
     "COM_VISU_MENUS_DETACHES", "COM_FLIPICO", "COM_Help_desactive", "COM_State_desactive", "COM_Help_on_top", "COM_State_on_top", "COM_INFO_COPYRIGHT",
+    // F3
+    "COM_RESHAPE",
     // Buttons under the tool column
     "COM_ZOOMENLARGER", "COM_ZOOMREDUCER", "COM_MAGNIFY",
 ];

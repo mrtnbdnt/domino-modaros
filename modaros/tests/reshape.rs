@@ -1,0 +1,84 @@
+use modaros::app::*;
+use modaros::geom::Pt;
+use modaros::model::*;
+use std::path::PathBuf;
+mod common;
+use common::*;
+use eframe::egui::{Event, Key, Modifiers};
+
+struct Quiet;
+impl Ask for Quiet {
+    fn save_changes(&mut self, _: &str) -> Answer { Answer::Discard }
+    fn yes_no(&mut self, _: &str) -> bool { true }
+    fn recover(&mut self, _: &str) -> Answer { Answer::Cancel }
+    fn open_path(&mut self) -> Option<PathBuf> { None }
+    fn save_path(&mut self, _: &str) -> Option<PathBuf> { None }
+    fn tell(&mut self, t: &str) { panic!("{t}") }
+}
+
+fn opened(name: &str) -> App {
+    let d = std::env::temp_dir().join(format!("modaros-reshape-{}-{name}", std::process::id()));
+    std::fs::create_dir_all(&d).unwrap();
+    let f = d.join("sq.mdl");
+    std::fs::write(&f, square().b).unwrap();
+    let mut a = App::new(Box::new(Quiet), d.join("recovery"));
+    a.open(&f);
+    a.notes.clear();
+    a
+}
+fn desk(a: &App, x: f64, y: f64) -> (Pt, Option<Id>) {
+    let s = &a.pattern().sheets[0];
+    (s.to_desk(Pt::new(x, y)), Some(s.id))
+}
+fn width(a: &App) -> f64 { a.pattern().sheets[0].bounds().width() - 2. * MARGIN }
+
+#[test]
+fn drag_type_undo_and_redo() {
+    let mut a = opened("all");
+    a.run("COM_RESHAPE", "0");
+    let (p, on) = desk(&a, 100., 0.);
+    a.drag_start(p, on);
+    a.drag_end(p + Pt::new(30., 0.));
+    assert!((width(&a) - 130.).abs() < 1e-3, "{} {}", width(&a), a.help);
+    // The same point is still picked, so a distance can be typed.
+    a.by = ["-10,5".into(), "".into()];
+    a.move_typed();
+    assert!((width(&a) - 119.5).abs() < 1e-3);
+    a.run("COM_UNDO", "0");
+    assert!((width(&a) - 130.).abs() < 1e-3);
+    let y = Event::Key { key: Key::Y, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::CTRL };
+    let (id, arg) = shortcut_hit(&a.catalog, 3, &[y], false).unwrap();
+    a.run(&id, &arg);
+    assert!((width(&a) - 119.5).abs() < 1e-3);
+    a.run("redo", "0");
+    assert_eq!(a.help, "Nothing to redo");
+}
+
+#[test]
+fn harmless_when_there_is_nothing_to_move() {
+    let mut a = opened("none");
+    a.run("COM_RESHAPE", "0");
+    let (p, on) = desk(&a, 55., 25.);
+    a.drag_start(p, on);
+    a.drag_end(p + Pt::new(30., 0.));
+    a.drag_start(p, None);
+    a.drag_end(p);
+    a.move_typed();
+    let (p, on) = desk(&a, 100., 0.);
+    a.click(p, on);
+    a.by = ["abc".into(), "1".into()];
+    a.move_typed();
+    assert!(a.help.contains("Type a number"));
+    a.drag_start(p, on);
+    a.drag_end(p);
+    assert!(!a.pattern().sheets.is_empty() && !a.history.dirty());
+}
+
+#[test]
+fn typed_lengths_follow_the_unit() {
+    assert_eq!(Unit::Cm.read("1,5"), Some(15.));
+    assert_eq!(Unit::Mm10.read("15"), Some(1.5));
+    assert_eq!(Unit::InchFraction.read("1"), Some(25.4));
+    assert_eq!(Unit::Mm.read("x"), None);
+    assert_eq!(Unit::Mm.read("inf"), None);
+}

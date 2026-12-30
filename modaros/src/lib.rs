@@ -2,6 +2,7 @@
 pub mod app;
 pub mod catalog;
 pub mod dxf;
+pub mod edit;
 pub mod file;
 pub mod geom;
 pub mod glyph;
@@ -10,5 +11,6 @@ pub mod layout;
 pub mod mdl;
 pub mod mdl_geom;
 pub mod model;
+pub mod store;
 pub mod theme;
 pub mod ui;

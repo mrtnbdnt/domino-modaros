@@ -51,7 +51,11 @@ pub fn show(app: &mut App, ui: &mut Ui, z: &Zones) -> Chosen {
 
     if app.bars.state {
         theme::glass(&p, z.active, theme::ACCENT.gamma_multiply(0.75), 8);
-        let icon = if app.tool == Tool::ZoomBox { "zoom_box" } else { "hand" };
+        let icon = match app.tool {
+            Tool::ZoomBox => "zoom_box",
+            Tool::Reshape => "COM_RESHAPE",
+            _ => "hand",
+        };
         glyph::paint(&p, z.active.shrink(6.0), icon);
         for (n, row) in STATE_BUTTONS.iter().enumerate() {
             for (r, (name, key, id, list)) in cells(z.state[n], STATE[n]).into_iter().zip(row) {
@@ -154,6 +158,23 @@ pub fn windows(app: &mut App, ctx: &egui::Context) {
             app.rename = None;
         } else if ok {
             app.finish_rename();
+        }
+    }
+    if app.picked.is_some() && app.drag.is_none() {
+        let (mut ok, unit) = (false, app.unit.name());
+        egui::Window::new("Move point").collapsible(false).resizable(false).anchor(Align2::LEFT_TOP, app.desk.left_top().to_vec2() + egui::vec2(8.0, 8.0)).show(ctx, |ui| {
+            ui.horizontal(|ui| {
+                for (n, name) in ["X", "Y"].into_iter().enumerate() {
+                    ui.label(name);
+                    let t = ui.add(egui::TextEdit::singleline(&mut app.by[n]).desired_width(60.0));
+                    ok |= t.lost_focus() && enter;
+                }
+                ui.label(unit);
+                ok |= ui.button("Move").clicked();
+            });
+        });
+        if ok {
+            app.move_typed();
         }
     }
     if app.about {

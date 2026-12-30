@@ -39,6 +39,9 @@ pub struct Sheet {
     /// Where the lower left corner of the sheet lies on the desk.
     pub at: Pt,
     pub objects: Vec<Object>,
+    /// The record in the model file this sheet is drawn from. `None` for a sheet that stands on its own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<i64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -46,6 +49,9 @@ pub struct Object {
     pub id: Id,
     pub layer: Id,
     pub shape: Shape,
+    /// Its record in the model file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rec: Option<i64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -62,6 +68,9 @@ pub struct LinePt {
     pub at: Pt,
     /// Corner points are drawn sharp; the others lie on a curve.
     pub corner: bool,
+    /// Its record in the model file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rec: Option<i64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -117,6 +126,22 @@ impl Sheet {
         BBox { min: self.at, max: Pt::new(self.at.x + b.width(), self.at.y + b.height()) }
     }
 
+    /// Cuts the ties with the model file, so the sheet keeps what it shows now.
+    pub(crate) fn detach(&mut self) {
+        self.from = None;
+        for o in &mut self.objects {
+            o.rec = None;
+            if let Shape::Line { pts, .. } = &mut o.shape {
+                pts.iter_mut().for_each(|p| p.rec = None);
+            }
+        }
+    }
+
+    /// Position on this sheet of a place on the desk.
+    pub fn from_desk(&self, p: Pt) -> Pt {
+        p - self.at + self.bounds().min
+    }
+
     /// Desk position of a point on this sheet.
     pub fn to_desk(&self, p: Pt) -> Pt {
         p - self.bounds().min + self.at
@@ -150,7 +175,7 @@ impl Pattern {
     pub fn add_sheet(&mut self, name: &str) -> Id {
         let id = self.new_id();
         let at = Pt::new(self.free_x(), 0.0);
-        self.sheets.push(Sheet { id, name: name.into(), kind: SheetKind::Piece, at, objects: Vec::new() });
+        self.sheets.push(Sheet { id, name: name.into(), kind: SheetKind::Piece, at, objects: Vec::new(), from: None });
         self.current = Some(id);
         id
     }
@@ -158,13 +183,14 @@ impl Pattern {
     pub fn add_object(&mut self, sheet: Id, shape: Shape) -> Option<Id> {
         let layer = self.layers.first()?.id;
         let id = self.new_id();
-        self.sheet_mut(sheet)?.objects.push(Object { id, layer, shape });
+        self.sheet_mut(sheet)?.objects.push(Object { id, layer, shape, rec: None });
         Some(id)
     }
 
     pub fn copy_sheet(&mut self, id: Id) -> Option<Id> {
         let mut s = self.sheet(id)?.clone();
         s.id = self.new_id();
+        s.detach();
         s.at = Pt::new(self.free_x(), s.at.y);
         for o in &mut s.objects {
             o.id = self.new_id();
@@ -210,6 +236,7 @@ impl Pattern {
         let shift = self.free_x() - o.sheets.iter().map(|s| s.at.x).fold(f64::INFINITY, f64::min);
         for mut s in o.sheets {
             s.id = self.new_id();
+            s.detach();
             s.at.x += shift;
             for k in &mut s.objects {
                 k.id = self.new_id();
@@ -270,6 +297,14 @@ impl History {
         if self.undo.len() > STEPS {
             self.undo.remove(0);
         }
+    }
+
+    /// An edit that may be refused. Then nothing changes.
+    pub fn try_edit<T>(&mut self, label: &str, f: impl FnOnce(&mut Pattern) -> Result<T, String>) -> Result<T, String> {
+        let mut p = (*self.now).clone();
+        let r = f(&mut p)?;
+        self.edit(label, |q| *q = p);
+        Ok(r)
     }
 
     pub fn undo(&mut self) -> Option<String> {

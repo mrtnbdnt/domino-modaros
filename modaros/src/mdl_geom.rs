@@ -220,7 +220,7 @@ impl Outline {
     pub fn points(&self) -> Vec<LinePt> {
         let mut out: Vec<LinePt> = Vec::new();
         for s in &self.sides {
-            out.extend(s[..s.len() - 1].iter().map(|&at| LinePt { at, corner: true }));
+            out.extend(s[..s.len() - 1].iter().map(|&at| LinePt { at, corner: true, rec: None }));
         }
         out
     }
@@ -377,7 +377,7 @@ impl<'a> Resolver<'a> {
                 .ints("Lieu")
                 .iter()
                 .enumerate()
-                .map(|(i, &l)| Ok(LinePt { at: self.point(l)?, corner: i == 0 || i + 1 == n || car.get(i).copied().unwrap_or(1) == 1 }))
+                .map(|(i, &l)| Ok(LinePt { at: self.point(l)?, corner: i == 0 || i + 1 == n || car.get(i).copied().unwrap_or(1) == 1, rec: Some(l) }))
                 .collect::<R<Vec<_>>>()?;
             let (path, knots) = smooth(&def);
             return Ok(Curve { path, def, knots, by_share: false });
@@ -387,7 +387,7 @@ impl<'a> Resolver<'a> {
             let (c, mv) = (self.curve(t.int("Crb"))?, self.movement(t.int("Transpo"))?);
             return Ok(Curve {
                 path: c.path.iter().map(|p| mv.apply(*p)).collect(),
-                def: c.def.iter().map(|p| LinePt { at: mv.apply(p.at), ..*p }).collect(),
+                def: c.def.iter().map(|p| LinePt { at: mv.apply(p.at), corner: p.corner, rec: None }).collect(),
                 knots: c.knots.clone(),
                 by_share: c.by_share,
             });
@@ -513,7 +513,7 @@ impl<'a> Resolver<'a> {
     pub fn shape_of_curve(&self, k: i64) -> R<Shape> {
         let c = self.curve(k)?;
         let closed = self.get(k, "Crb")?.int("ferme") == 1;
-        let pts = if c.def.is_empty() { c.path.iter().map(|&at| LinePt { at, corner: true }).collect() } else { c.def.clone() };
+        let pts = if c.def.is_empty() { c.path.iter().map(|&at| LinePt { at, corner: true, rec: None }).collect() } else { c.def.clone() };
         Ok(Shape::Line { pts, closed })
     }
 }
