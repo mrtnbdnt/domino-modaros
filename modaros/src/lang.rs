@@ -38,7 +38,8 @@ struct Template {
     to: String,
 }
 
-struct Words {
+/// A list of words. Domino has its own, in the same format.
+pub struct Words {
     whole: HashMap<String, String>,
     /// The ones with the most fixed text first.
     templates: Vec<Template>,
@@ -54,6 +55,42 @@ fn split(t: &str) -> (Vec<String>, Vec<Gap>) {
     }
     parts.push(rest.to_string());
     (parts, gaps)
+}
+
+impl Words {
+    pub fn read(text: &str) -> Words {
+        read(text)
+    }
+
+    /// The text in Bahasa Indonesia, or `None` when it is not in the list.
+    pub fn bahasa(&self, text: &str) -> Option<String> {
+        if let Some(t) = self.whole.get(text) {
+            return Some(t.clone());
+        }
+        self.templates.iter().find_map(|t| {
+            let found = fits(t, text)?;
+            let (parts, gaps) = split(&t.to);
+            // Gaps of each kind are filled in order.
+            let mut plain = t.gaps.iter().zip(&found).filter(|g| *g.0 == Gap::Plain).map(|g| g.1.to_string());
+            let mut wordy = t.gaps.iter().zip(&found).filter(|g| *g.0 == Gap::Words).map(|g| self.bahasa(g.1).or_else(|| bahasa(g.1)).unwrap_or_else(|| g.1.to_string()));
+            let mut out = parts[0].clone();
+            for (g, p) in gaps.iter().zip(&parts[1..]) {
+                out += &if *g == Gap::Plain { plain.next()? } else { wordy.next()? };
+                out += p;
+            }
+            Some(out)
+        })
+    }
+
+    /// The lines of the list that have something wrong, for the tests.
+    pub fn faults(&self) -> Vec<String> {
+        let count = |g: &[Gap], k| g.iter().filter(|x| **x == k).count();
+        let bad = |t: &&Template| {
+            let to = split(&t.to).1;
+            count(&to, Gap::Plain) != count(&t.gaps, Gap::Plain) || count(&to, Gap::Words) != count(&t.gaps, Gap::Words)
+        };
+        self.templates.iter().filter(bad).map(|t| t.to.clone()).collect()
+    }
 }
 
 fn read(text: &str) -> Words {
@@ -91,24 +128,9 @@ fn fits<'a>(t: &Template, text: &'a str) -> Option<Vec<&'a str>> {
     out.iter().all(|g| !g.is_empty()).then_some(out)
 }
 
-/// The text in Bahasa Indonesia, or `None` when it is not in the list.
+/// The text in Bahasa Indonesia, or `None` when it is not in Modaros's list.
 pub fn bahasa(text: &str) -> Option<String> {
-    if let Some(t) = words().whole.get(text) {
-        return Some(t.clone());
-    }
-    words().templates.iter().find_map(|t| {
-        let found = fits(t, text)?;
-        let (parts, gaps) = split(&t.to);
-        // Gaps of each kind are filled in order.
-        let mut plain = t.gaps.iter().zip(&found).filter(|g| *g.0 == Gap::Plain).map(|g| g.1.to_string());
-        let mut wordy = t.gaps.iter().zip(&found).filter(|g| *g.0 == Gap::Words).map(|g| bahasa(g.1).unwrap_or_else(|| g.1.to_string()));
-        let mut out = parts[0].clone();
-        for (g, p) in gaps.iter().zip(&parts[1..]) {
-            out += &if *g == Gap::Plain { plain.next()? } else { wordy.next()? };
-            out += p;
-        }
-        Some(out)
-    })
+    words().bahasa(text)
 }
 
 /// The text in the language on the screen. What is not in the list stays English.
@@ -123,7 +145,7 @@ fn file() -> Option<PathBuf> {
     Some(PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join("Modaros").join("language"))
 }
 
-/// Takes up the language that was chosen last time.
+/// Takes up the language that was chosen last time, in Modaros or in Domino.
 pub fn load() {
     if file().and_then(|f| std::fs::read_to_string(f).ok()).is_some_and(|t| t.trim() == "id") {
         set(Lang::Bahasa);
@@ -137,12 +159,7 @@ pub fn keep() -> Result<(), String> {
     std::fs::create_dir_all(f.parent().unwrap_or(&f)).and_then(|()| std::fs::write(&f, text)).map_err(|e| e.to_string())
 }
 
-/// The lines of the list that have something wrong, for the tests.
+/// The faults of Modaros's list, for the tests.
 pub fn faults() -> Vec<String> {
-    let count = |g: &[Gap], k| g.iter().filter(|x| **x == k).count();
-    let bad = |t: &&Template| {
-        let to = split(&t.to).1;
-        count(&to, Gap::Plain) != count(&t.gaps, Gap::Plain) || count(&to, Gap::Words) != count(&t.gaps, Gap::Words)
-    };
-    words().templates.iter().filter(bad).map(|t| t.to.clone()).collect()
+    words().faults()
 }

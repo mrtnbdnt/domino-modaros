@@ -117,6 +117,9 @@ From top to bottom:
 
 Help → Keyboard and mouse (Ctrl+H) lists every shortcut.
 
+**English or Bahasa Indonesia:** Display → *Language / Bahasa*. The words are in [assets/bahasa.txt](assets/bahasa.txt);
+corrections are welcome.
+
 ## Using it with Diamino
 
 Domino reads and writes Diamino's marker file, the `.PLX` (text), so a marker can go from

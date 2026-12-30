@@ -41,6 +41,9 @@ pieces. Press **Ctrl+H** to see every shortcut.
 **From pattern to marker:** save your pattern in Modaros, then open it in Domino with **File > Import pieces**. Choose the
 sizes, the number of garments and the cloth, and press **F9**.
 
+**Bahasa Indonesia:** both programs start in English. In Domino choose **Display > Language / Bahasa**, in Modaros
+**Config. > Language / Bahasa**. Changing it in one changes the other at its next start.
+
 Check the marker before you cut fabric, and keep a copy of your original files.
 
 More detail: [Domino guide](domino/README.md) · [Modaros guide](modaros/README.md)

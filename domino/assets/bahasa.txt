@@ -1,0 +1,563 @@
+# The words of Domino in Bahasa Indonesia. Everyone may correct them.
+#
+#   English = Bahasa Indonesia     A line without " = " is the same in both languages.
+#   {}    stands for a name or a number and stays as it is
+#   {*}   stands for words that are translated as well
+#   \n    starts a new line
+# Keys behind two spaces, such as "Undo  Ctrl+Z", are left out here. Words of messages about patterns are in
+# modaros/assets/bahasa.txt.
+
+# ---- Menus
+
+File = Berkas
+Edit = Ubah
+Display = Tampilan
+Tools = Alat
+Motif tools = Alat motif
+Language / Bahasa
+Keyboard and mouse… = Keyboard dan mouse…
+About Domino-Marker Making… = Tentang Domino-Marker Making…
+New marker = Marker baru
+Open marker (.dfm / AAMA .dxf)… = Buka marker (.dfm / AAMA .dxf)…
+Import pieces (.mdro, .mdl, .dxf)… = Impor potongan (.mdro, .mdl, .dxf)…
+Add pieces from another pattern… = Tambah potongan dari pola lain…
+Open Diamino order or marker (.PLX)… = Buka order atau marker Diamino (.PLX)…
+Add another marker at the end… = Tambah marker lain di ujung…
+turned 180° = diputar 180°
+Save = Simpan
+Save as… = Simpan sebagai…
+Save as Diamino marker (.PLX)… = Simpan sebagai marker Diamino (.PLX)…
+Only for markers opened from a Diamino .PLX with its DXF export. = Hanya untuk marker yang dibuka dari .PLX Diamino beserta ekspor DXF-nya.
+Export = Ekspor
+Marker for Gerber / Optitex (AAMA DXF)… = Marker untuk Gerber / Optitex (AAMA DXF)…
+Pieces only (AAMA DXF)… = Potongan saja (AAMA DXF)…
+Cutter / CAD outline (plain DXF)… = Garis untuk cutter / CAD (DXF biasa)…
+Plot (HP-GL .plt)… = Plot (HP-GL .plt)…
+Print data… = Data cetak…
+Save marker image (PNG)… = Simpan gambar marker (PNG)…
+Quit = Keluar
+Undo = Batalkan
+Redo = Ulangi
+Rotate 90° = Putar 90°
+Fine rotation + = Putar halus +
+Fine rotation − = Putar halus −
+Symmetry X = Simetri X
+Symmetry Y = Simetri Y
+Duplicate piece = Gandakan potongan
+Complete duplication (one more garment) = Gandakan lengkap (satu pakaian lagi)
+Reject piece to chart = Kembalikan potongan ke bagan
+Reject all = Kembalikan semua
+Previous position = Posisi sebelumnya
+Recover last rejected piece = Ambil lagi potongan yang terakhir dikembalikan
+Align on fabric centre / edges = Ratakan ke tengah / tepi kain
+Align with nearest piece (horizontal) = Ratakan dengan potongan terdekat (mendatar)
+Align with nearest piece (vertical) = Ratakan dengan potongan terdekat (tegak)
+Full marker = Seluruh marker
+Full width = Lebar penuh
+Zoom window = Perbesar area
+Piece names = Nama potongan
+Grain lines = Arah serat
+End-of-marker bar = Garis akhir marker
+Piece transparency = Transparansi potongan
+Clear work bars = Hapus garis bantu
+Background image… = Gambar latar…
+Marker generalities… = Data umum marker…
+Additions / deletions (pieces and quantities)… = Tambah / hapus (potongan dan jumlah)…
+Preferences… = Preferensi…
+Marriage / separate = Gabung / pisah
+Slicing (insert or close a gap)… = Belah marker (buka atau tutup celah)…
+Cut piece… = Potong jadi dua…
+Fuse block (LogiCut)… = Blok fusing (LogiCut)…
+Analogies (size / fabric width)… = Analogi (size / lebar kain)…
+Pairing = Pasangan
+On = Aktif
+Off = Mati
+Automatic finishing (place the chart) = Susun otomatis (isi dari bagan)
+Automatic placement of everything again = Susun ulang semuanya secara otomatis
+Optimizer (several tries, keep the shortest) = Optimasi (beberapa percobaan, ambil yang terpendek)
+Shaker (compact towards the start) = Shaker (rapatkan ke arah awal)
+Overlap check… = Cek tumpang tindih…
+Piece information… = Info potongan…
+Stripe / check repeat (wefts)… = Ulangan garis / kotak…
+Motif point at piece centre = Titik motif di tengah potongan
+Motif point at grain-line middle = Titik motif di tengah arah serat
+Remove motif point = Hapus titik motif
+Snap piece to the repeat = Tempelkan potongan ke ulangan motif
+Snap motif pieces when moved = Tempelkan potongan bermotif saat digeser
+Switch motif matching off = Matikan pencocokan motif
+Duplicate = Gandakan
+Align on fabric centre = Ratakan ke tengah kain
+Reject to chart = Kembalikan ke bagan
+Automatic finishing = Susun otomatis
+Add horizontal work bar here = Tambah garis bantu mendatar di sini
+Add vertical work bar here = Tambah garis bantu tegak di sini
+
+# ---- Main window
+
+Chart — pieces to place appear here after File > Import pieces. = Bagan — potongan yang akan disusun muncul di sini setelah Berkas > Impor potongan.
+No pieces in this group. = Tidak ada potongan di grup ini.
+All copies of this piece are on the marker = Semua salinan potongan ini sudah ada di marker
+Click to take this piece, then click on the marker = Klik untuk mengambil potongan ini, lalu klik di marker
+Far end of the piece along the marker. Position x {} mm, y {} mm = Ujung jauh potongan di sepanjang marker. Posisi x {} mm, y {} mm
+The piece is still in the chart = Potongan masih di bagan
+Select or take a piece = Pilih atau ambil sebuah potongan
+Marker name = Nama marker
+Length = Panjang
+Marker length = Panjang marker
+Posit. = Tersusun
+Pieces placed / pieces in the order = Potongan tersusun / potongan dalam order
+Used = Terpakai
+Area of the placed pieces = Luas potongan yang tersusun
+Scale = Skala
+Pos.max = Pos.maks
+Options… = Opsi…
+Pieces left in the chart = Potongan tersisa di bagan
+Width = Lebar
+Fabric width (drag or type) = Lebar kain (seret atau ketik)
+Page = Hal.
+Chart page = Halaman bagan
+Effic. = Efis.
+Efficiency = Efisiensi
+Screen scale = Skala layar
+Rot. = Putar
+Rotation of the piece (M = mirrored) = Putaran potongan (M = dicerminkan)
+deg = der
+piece = potongan
+size
+copy = salinan
+model
+variant = varian
+Spacing F2 = Jarak F2
+Contact = Rapat
+Gap = Celah
+Lowering F3 = Turun F3
+Auto = Otomatis
+Manual
+VariP
+Rotations allowed for every piece = Putaran yang boleh untuk tiap potongan
+Lay-up = Gelaran
+Open fabric: every placement cuts one piece. = Kain terbuka: tiap susunan memotong satu potongan.
+{*}: every placement cuts two pieces, so half as many copies are needed. = {*}: tiap susunan memotong dua potongan, jadi salinan yang dibutuhkan setengahnya.
+Pairing F10/F11 = Pasangan F10/F11
+Mirror = Cermin
+Allows X / Y symmetry (fabric with no right/wrong side) = Membolehkan simetri X / Y (kain tanpa sisi luar/dalam)
+Pieces still in the chart / all pieces = Potongan yang masih di bagan / semua potongan
+Previous page (P) = Halaman sebelumnya (P)
+Next page (O) = Halaman berikutnya (O)
+Group = Grup
+Previous group (Shift+F1) = Grup sebelumnya (Shift+F1)
+Next group (F1) = Grup berikutnya (F1)
+Click to choose a size or group = Klik untuk memilih size atau grup
+All = Semua
+Size {}
+Group {} = Grup {}
+Fixed (one-way) = Tetap (satu arah)
+0° / 180°
+Every 90° = Tiap 90°
+Open = Terbuka
+Face to face = Berhadapan
+Folded = Dilipat
+Tubular = Tabung
+⚠ {} problems (Shift+F4) = ⚠ {} masalah (Shift+F4)
+✔ No overlaps = ✔ Tidak ada yang bertumpuk
+FOLD = LIPATAN
+File > Import pieces to start a marker = Berkas > Impor potongan untuk memulai marker
+Zoom window: drag a rectangle (Esc cancels) = Perbesar area: seret sebuah kotak (Esc membatalkan)
+Background image not loaded ({}): {} = Gambar latar tidak bisa dimuat ({}): {}
+
+# ---- Tool buttons
+
+Reject the placed pieces of the current group back to the chart (0 then 7 rejects all) = Kembalikan potongan grup ini dari marker ke bagan (0 lalu 7 mengembalikan semua)
+Put the pieces back where they were when the marker was last opened or saved = Kembalikan potongan ke posisi saat marker terakhir dibuka atau disimpan
+Automatic lowering on / off: a dropped piece slides against its neighbours (F3) = Turun otomatis aktif / mati: potongan yang dilepas bergeser sampai menempel (F3)
+Fuse block (LogiCut): block around the selected piece = Blok fusing (LogiCut): blok di sekeliling potongan terpilih
+Marriage: join selected pieces so they move together (F5, Shift+click to select) = Gabung: satukan potongan terpilih supaya bergerak bersama (F5, Shift+klik untuk memilih)
+Cut the selected piece in two = Potong potongan terpilih jadi dua
+Zoom window: drag a rectangle on the marker (F7) = Perbesar area: seret kotak di marker (F7)
+Overlap check (Shift+F4) = Cek tumpang tindih (Shift+F4)
+Vertical work bar: show / remove (V adds one at the mouse) = Garis bantu tegak: tampilkan / hapus (V menambah satu di posisi mouse)
+Horizontal work bar: show / remove (H adds one at the mouse) = Garis bantu mendatar: tampilkan / hapus (H menambah satu di posisi mouse)
+End-of-marker bar on / off (Shift+F3) = Garis akhir marker aktif / mati (Shift+F3)
+Larger scale = Perbesar
+Whole marker (Home / Shift+F7) = Seluruh marker (Home / Shift+F7)
+Smaller scale = Perkecil
+Slicing along the length: move everything past a line by a set gap = Belah memanjang: geser semua yang melewati garis sejauh celah tertentu
+Slicing across the width: move everything past a line by a set gap = Belah melebar: geser semua yang melewati garis sejauh celah tertentu
+Automatic finishing: place everything left in the chart (F9) = Susun otomatis: susun semua yang tersisa di bagan (F9)
+Optimizer: tries several placements and keeps the shortest marker = Optimasi: mencoba beberapa susunan dan menyimpan marker terpendek
+Shaker: compact all placed pieces towards the start of the marker = Shaker: rapatkan semua potongan ke arah awal marker
+Shaker by zone: compact the pieces past a vertical work bar, or between two = Shaker per area: rapatkan potongan setelah satu garis bantu tegak, atau di antara dua
+Shaker on the selected pieces only (Shift+click selects more) = Shaker untuk potongan terpilih saja (Shift+klik memilih lebih banyak)
+Pack the selected piece {*} (arrow key) = Rapatkan potongan terpilih {*} (tombol panah)
+up = ke atas
+down = ke bawah
+to the start = ke awal
+to the end = ke akhir
+
+# ---- Pieces from a pattern
+
+Pieces from {} = Potongan dari {}
+Garments in each size = Jumlah pakaian tiap size
+One size = Satu size
+Cloth = Kain
+none = tidak ada
+Pieces for one garment = Potongan untuk satu pakaian
+Piece = Potongan
+Single = Satuan
+Left + right = Kiri + kanan
+Take {} pieces = Ambil {} potongan
+Cancel = Batal
+{} pieces from {} are ready to place. F9 places them. = {} potongan dari {} siap disusun. F9 menyusunnya.
+Choose at least one garment = Pilih minimal satu pakaian
+Piece {} has no closed outline in size {} = Potongan {} tidak punya garis tepi tertutup di size {}
+this pattern has no pieces = pola ini tidak punya potongan
+this pattern has no pieces with a closed outline = pola ini tidak punya potongan dengan garis tepi tertutup
+
+# ---- File windows
+
+Patterns (.mdro, .mdl, .dxf) = Pola (.mdro, .mdl, .dxf)
+Modaros pattern = Pola Modaros
+Modaris model = Model Modaris
+DXF-AAMA / DXF pattern = Pola DXF-AAMA / DXF
+Import pieces = Impor potongan
+Markers (Domino .dfm, AAMA .dxf) = Marker (Domino .dfm, AAMA .dxf)
+Markers (.dfm, AAMA .dxf) = Marker (.dfm, AAMA .dxf)
+Domino marker = Marker Domino
+AAMA / ASTM DXF marker = Marker DXF AAMA / ASTM
+AAMA / ASTM DXF pattern = Pola DXF AAMA / ASTM
+HP-GL plot file = Berkas plot HP-GL
+Plain DXF (mm) = DXF biasa (mm)
+PNG image = Gambar PNG
+Text = Teks
+Images = Gambar
+Diamino marker = Marker Diamino
+Diamino order or marker = Order atau marker Diamino
+Open Diamino order or marker = Buka order atau marker Diamino
+Open marker = Buka marker
+Save marker = Simpan marker
+Save marker image = Simpan gambar marker
+Save as text… = Simpan sebagai teks…
+Add marker at the end = Tambah marker di ujung
+DXF-AAMA export of model {} (Cancel to skip) = Ekspor DXF-AAMA dari model {} (Batal untuk melewati)
+Save as Diamino marker (keep it in the folder Diamino reads the models from) = Simpan sebagai marker Diamino (simpan di folder tempat Diamino membaca model)
+
+# ---- What happened
+
+Ready. File > Import pieces to start a marker. = Siap. Berkas > Impor potongan untuk memulai marker.
+Undone. = Dibatalkan.
+Redone. = Diulangi.
+Pieces put back as last saved. Ctrl+Z undoes it. = Potongan dikembalikan seperti terakhir disimpan. Ctrl+Z membatalkannya.
+New marker. = Marker baru.
+Not opened = Tidak bisa dibuka
+Not possible = Tidak bisa
+Imported {} pieces ({} copies) from {} — units: {}.{} = {} potongan ({} salinan) diimpor dari {} — satuan: {}.{}
+Imported {} pieces ({} copies) from {} — units: {}. = {} potongan ({} salinan) diimpor dari {} — satuan: {}.
+Import failed = Impor gagal
+Import failed: {*} = Impor gagal: {*}
+Opened {}. = {} dibuka.
+Open failed = Gagal membuka
+Open failed: {*} = Gagal membuka: {*}
+Opened AAMA marker {}: {} of {} copies placed, {} m. Save keeps it as a Domino .dfm. {} = Marker AAMA {} dibuka: {} dari {} salinan tersusun, {} m. Simpan menjadikannya .dfm Domino. {}
+Opened AAMA marker {}: {} of {} copies placed, {} m. Save keeps it as a Domino .dfm. = Marker AAMA {} dibuka: {} dari {} salinan tersusun, {} m. Simpan menjadikannya .dfm Domino.
+Saved {} — length {} m, efficiency {} %, {} not placed, {} overlapping. = {} tersimpan — panjang {} m, efisiensi {} %, {} belum tersusun, {} bertumpuk.
+Save failed = Gagal menyimpan
+Nothing to export: no pieces on the marker yet. = Belum ada yang bisa diekspor: marker masih kosong.
+Nothing to export: import pieces first. = Belum ada yang bisa diekspor: impor potongan dulu.
+Exported {}. = {} diekspor.
+Export failed = Ekspor gagal
+Saved marker image {}. = Gambar marker {} tersimpan.
+Image not saved = Gambar tidak tersimpan
+Optimizing (up to {} s)… = Mengoptimasi (sampai {} detik)…
+Automatic finishing… = Menyusun otomatis…
+Optimizer = Optimasi
+Shaker
+Shaker by zone = Shaker per area
+Shaker, selected pieces = Shaker, potongan terpilih
+{*}: {} placed in {} s. Length {} m (was {} m), efficiency {} %. {} copies are wider than the fabric and stay in the chart. = {*}: {} tersusun dalam {} detik. Panjang {} m (tadinya {} m), efisiensi {} %. {} salinan lebih lebar dari kain dan tetap di bagan.
+{*}: {} placed in {} s. Length {} m, efficiency {} %. {} copies are wider than the fabric and stay in the chart. = {*}: {} tersusun dalam {} detik. Panjang {} m, efisiensi {} %. {} salinan lebih lebar dari kain dan tetap di bagan.
+{*}: {} placed in {} s. Length {} m (was {} m), efficiency {} %. = {*}: {} tersusun dalam {} detik. Panjang {} m (tadinya {} m), efisiensi {} %.
+{*}: {} placed in {} s. Length {} m, efficiency {} %. = {*}: {} tersusun dalam {} detik. Panjang {} m, efisiensi {} %.
+Automatic placement stopped unexpectedly. = Susun otomatis berhenti tiba-tiba.
+{*}: {} moves, length {} m to {} m. = {*}: {} geseran, panjang {} m menjadi {} m.
+Shaker by zone: add a vertical work bar first (V). Pieces past it are compacted; add two to work between them. = Shaker per area: tambah garis bantu tegak dulu (V). Potongan setelah garis itu dirapatkan; tambah dua untuk bekerja di antaranya.
+Rotation is fixed for this marker (VariP/Rot.: Fixed). = Putaran dikunci untuk marker ini (VariP: Tetap).
+{}: fine rotation {}°. = {}: putar halus {}°.
+Symmetry is off for this marker. Tick 'Mirror' in the data zone (fabric with no right/wrong side). = Simetri mati untuk marker ini. Centang 'Cermin' di area data (kain tanpa sisi luar/dalam).
+{} returned to the chart. 0 then 1 puts it back. = {} kembali ke bagan. 0 lalu 1 mengembalikannya ke marker.
+All pieces returned to the chart. = Semua potongan kembali ke bagan.
+No placed pieces in {*}. = Tidak ada potongan tersusun di {*}.
+{*}: {} pieces returned to the chart. = {*}: {} potongan kembali ke bagan.
+Work bar added. Click the button again to remove it, or press H / V to add one at the mouse. = Garis bantu ditambahkan. Klik tombolnya lagi untuk menghapus, atau tekan H / V untuk menambah di posisi mouse.
+Work bar added. Shift+H / Shift+V removes them. = Garis bantu ditambahkan. Shift+H / Shift+V menghapusnya.
+{} put back. = {} dikembalikan.
+No earlier position remembered for this piece. = Tidak ada posisi sebelumnya untuk potongan ini.
+{}: previous position restored. = {}: posisi sebelumnya dipulihkan.
+{}: no free spot on the motif repeat nearby. = {}: tidak ada tempat kosong di ulangan motif terdekat.
+This piece overlaps another; move it to a free spot first. = Potongan ini menumpuk yang lain; pindahkan ke tempat kosong dulu.
+centre = tengah
+far edge = tepi jauh
+near edge = tepi dekat
+{} aligned on the fabric {*} (F8 again for the next). = {} diratakan ke {*} kain (F8 lagi untuk berikutnya).
+{} aligned with {}. = {} diratakan dengan {}.
+Added one more {} (now {}). Click on the marker to place it. = Satu {} ditambahkan (sekarang {}). Klik di marker untuk menaruhnya.
+Complete duplication: one more garment in size {}, {} copies added to the chart. = Gandakan lengkap: satu pakaian lagi di size {}, {} salinan masuk ke bagan.
+Holding {}. Click on the marker to place it; Num 5 rotates, Num 7 puts it back. = Memegang {}. Klik di marker untuk menaruhnya; Num 5 memutar, Num 7 mengembalikan.
+All copies of this piece are on the marker. = Semua salinan potongan ini sudah ada di marker.
+No other piece of this size is left in the chart. = Tidak ada potongan lain size ini di bagan.
+That piece has no copies left in another size. = Potongan itu tidak punya sisa salinan di size lain.
+That spot overlaps another piece or the fabric edge. Choose a free spot, or press 0 then Enter to force it. = Tempat itu menumpuk potongan lain atau tepi kain. Pilih tempat kosong, atau tekan 0 lalu Enter untuk memaksa.
+Placed {} (forced — overlaps are shown in red). = {} ditaruh (dipaksa — yang bertumpuk berwarna merah).
+Placed {} with its pair. = {} ditaruh bersama pasangannya.
+Placed {}; no room right next to it for its pair. = {} ditaruh; tidak ada tempat di sebelahnya untuk pasangannya.
+Placed {}. = {} ditaruh.
+Marriage: select a piece, Shift+click the others, then press F5. = Gabung: pilih satu potongan, Shift+klik yang lain, lalu tekan F5.
+{} is no longer married. = {} sudah tidak tergabung.
+Marriage: Shift+click the pieces to join, then press F5. = Gabung: Shift+klik potongan yang mau disatukan, lalu tekan F5.
+{} pieces married: they now move together. F5 on one of them alone separates them. = {} potongan digabung: sekarang bergerak bersama. F5 pada salah satunya memisahkan lagi.
+No free spot on the repeat near this piece. = Tidak ada tempat kosong di ulangan motif dekat potongan ini.
+{} now has a motif point; it will sit on the stripe repeat. = {} sekarang punya titik motif; titik itu akan tepat di ulangan garis.
+Zoom: drag a rectangle on the marker. = Perbesar: seret kotak di marker.
+Spacing: {*}. = Jarak: {*}.
+contact = rapat
+gap = celah
+Lowering: {*}. = Turun: {*}.
+automatic = otomatis
+manual
+Pairing on: a left/right piece brings its pair along (F11 turns it off). = Pasangan aktif: potongan kiri/kanan membawa pasangannya (F11 mematikan).
+Pairing off. = Pasangan mati.
+Piece put back in the chart. = Potongan dikembalikan ke bagan.
+Marker data copied. = Data marker disalin.
+Opened Diamino marker {}: {} of {} copies placed, {} m, {} %. File > Save as Diamino marker writes your changes back. {} = Marker Diamino {} dibuka: {} dari {} salinan tersusun, {} m, {} %. Berkas > Simpan sebagai marker Diamino menulis kembali perubahanmu. {}
+Opened Diamino marker {}: {} of {} copies placed, {} m, {} %. File > Save as Diamino marker writes your changes back. = Marker Diamino {} dibuka: {} dari {} salinan tersusun, {} m, {} %. Berkas > Simpan sebagai marker Diamino menulis kembali perubahanmu.
+Diamino marker opened with warnings = Marker Diamino dibuka dengan peringatan
+Diamino marker not opened = Marker Diamino tidak bisa dibuka
+Not saved for Diamino = Tidak tersimpan untuk Diamino
+Saved Diamino marker {}: length {} m, efficiency {} %. Open it in Diamino with File > Open. {} = Marker Diamino {} tersimpan: panjang {} m, efisiensi {} %. Buka di Diamino lewat File > Open. {}
+Saved Diamino marker {}: length {} m, efficiency {} %. Open it in Diamino with File > Open. = Marker Diamino {} tersimpan: panjang {} m, efisiensi {} %. Buka di Diamino lewat File > Open.
+Saved for Diamino, with notes = Tersimpan untuk Diamino, dengan catatan
+still in the chart = masih di bagan
+{}: put {}.MDL or its DXF-AAMA export next to the order = {}: taruh {}.MDL atau ekspor DXF-AAMA-nya di sebelah berkas order
+{}: size {} not found in {} = {}: size {} tidak ada di {}
+background image {} not found (copy it next to the order) = gambar latar {} tidak ditemukan (salin ke sebelah berkas order)
+Order {}: {} mm wide, spacing {} mm, {} garments in {} sizes, {} pieces to place. {} = Order {}: lebar {} mm, jarak {} mm, {} pakaian dalam {} size, {} potongan untuk disusun. {}
+Order {}: {} mm wide, spacing {} mm, {} garments in {} sizes, {} pieces to place. = Order {}: lebar {} mm, jarak {} mm, {} pakaian dalam {} size, {} potongan untuk disusun.
+Order opened with gaps = Order dibuka, tapi ada yang kurang
+This DXF has pieces but no marker placements. = DXF ini berisi potongan, tapi tanpa susunan marker.
+Added {} ({} pieces) at the end. Length now {} m. = {} ({} potongan) ditambahkan di ujung. Panjang sekarang {} m.
+Not added = Tidak ditambahkan
+
+# ---- Keyboard and mouse
+
+Keyboard and mouse = Keyboard dan mouse
+Click chart piece, click marker = Klik potongan di bagan, klik marker
+Take a piece and place it = Ambil potongan lalu taruh
+Drag a piece = Seret potongan
+Move it = Menggesernya
+Right click = Klik kanan
+Piece menu / marker menu = Menu potongan / menu marker
+Wheel · right or middle drag = Roda · seret kanan atau tengah
+Zoom · pan = Perbesar · geser tampilan
+Arrow keys = Tombol panah
+Pack the piece in that direction = Rapatkan potongan ke arah itu
+Ctrl+Arrow · Ctrl+Shift+Arrow = Ctrl+Panah · Ctrl+Shift+Panah
+Nudge 1 mm · 10 mm = Geser 1 mm · 10 mm
+Num 5 (or R) = Num 5 (atau R)
+Num 9 · Num 3
+Fine rotation + / − = Putar halus + / −
+Symmetry X · Y = Simetri X · Y
+Num 7 · 0 then 7 = Num 7 · 0 lalu 7
+Reject piece · reject all = Kembalikan potongan · kembalikan semua
+Num 1 · 0 then 1 = Num 1 · 0 lalu 1
+Previous position · recover last rejected = Posisi sebelumnya · ambil lagi yang terakhir dikembalikan
+Duplicate · complete duplication = Gandakan · gandakan lengkap
+Next piece same size · same piece next / previous size = Potongan berikutnya size sama · potongan sama size berikut / sebelumnya
+0 then Enter = 0 lalu Enter
+Force placement (allow overlap) = Paksa taruh (boleh bertumpuk)
+Spacing contact/gap · lowering auto/manual = Jarak rapat/celah · turun otomatis/manual
+F2 · F3
+F8
+F9
+F10 · F11
+X · Y
+F6 · Shift+F6
+Align with nearest piece horizontally · vertically = Ratakan dengan potongan terdekat mendatar · tegak
+H · V (Shift removes) = H · V (Shift menghapus)
+Horizontal · vertical work bar = Garis bantu mendatar · tegak
+Shift+F3 · Shift+F4 · Shift+F5
+End bar · overlap check · piece info = Garis akhir · cek tumpang tindih · info potongan
+F7 · Shift+F7 · Home
+Zoom window · zoom off · whole marker = Perbesar area · batal perbesar · seluruh marker
+Shift+Home
+Full width: the fabric fills the marker zone = Lebar penuh: kain memenuhi area marker
+F1 · Shift+F1 · P · O
+Chart group next/prev · chart page prev/next = Grup bagan berikut/sebelum · halaman bagan sebelum/berikut
+Num 4/6/8/2 · 0 then 4/6/8/2 = Num 4/6/8/2 · 0 lalu 4/6/8/2
+Scroll · jump to start/end/top/bottom = Gulir · lompat ke awal/akhir/atas/bawah
+F5 · Shift+click = F5 · Shift+klik
+Marry selected pieces (divorce if married) · add a piece to the selection = Gabung potongan terpilih (pisah kalau sudah tergabung) · tambah potongan ke pilihan
+Pairing on · off (left/right piece brings its pair) = Pasangan aktif · mati (potongan kiri/kanan membawa pasangannya)
+Ctrl+O · Ctrl+E · Ctrl+I
+Open · save · import pieces = Buka · simpan · impor potongan
+Ctrl+T · Ctrl+R · Ctrl+H
+Plot · print data · this help = Plot · data cetak · bantuan ini
+Ctrl+Z · Ctrl+Y · Ctrl+X
+Undo · redo · quit = Batalkan · ulangi · keluar
+
+# ---- Windows
+
+About Domino-Marker Making = Tentang Domino-Marker Making
+Domino-Marker Making
+Version {} = Versi {}
+Created by @mrtnbdnt = Dibuat oleh @mrtnbdnt
+Open-source marker making for garment cutting rooms. = Pembuatan marker open source untuk ruang potong garmen.
+Reads DXF-AAMA pieces and AAMA markers; writes AAMA markers, DXF and HP-GL. = Membaca pola Modaros, Modaris dan DXF-AAMA serta marker AAMA; menulis marker AAMA, DXF dan HP-GL.
+Marker generalities = Data umum marker
+Fabric width = Lebar kain
+Gap between pieces = Celah antar potongan
+Rotation allowed = Putaran yang boleh
+Symmetry (mirror) allowed = Simetri (cermin) boleh
+Pieces placed = Potongan tersusun
+Preferences = Preferensi
+Automatic placement precision = Ketelitian susun otomatis
+{} mm
+Placement order = Urutan susun
+Largest first = Terbesar dulu
+Longest first = Terpanjang dulu
+Widest first = Terlebar dulu
+Optimizer time limit = Batas waktu optimasi
+Fine rotation step = Langkah putar halus
+DXF units on import = Satuan DXF saat impor
+mm
+cm
+inch = inci
+Overlap check = Cek tumpang tindih
+{} pieces break a fold or motif rule: = {} potongan melanggar aturan lipatan atau motif:
+{} — {*} = {} — {*}
+Select = Pilih
+✔ No piece overlaps another or leaves the fabric. = ✔ Tidak ada potongan yang bertumpuk atau keluar dari kain.
+{} pieces overlap or leave the fabric: = {} potongan bertumpuk atau keluar dari kain:
+Reject = Kembalikan
+Piece information = Info potongan
+Size
+Copy = Salinan
+{} of {} = {} dari {}
+{} of {} ({} per garment) = {} dari {} ({} per pakaian)
+Area = Luas
+Perimeter = Keliling
+Size on marker = Ukuran di marker
+Rotation = Putaran
+Mirrored = Dicerminkan
+yes = ya
+no = tidak
+Grain line = Arah serat
+none in file = tidak ada di berkas
+Position = Posisi
+in the chart = di bagan
+Print data = Data cetak
+Slicing = Belah marker
+Vertical (across the length) = Tegak (melintang panjang)
+Horizontal = Mendatar
+Line at x = Garis di x
+Line at y = Garis di y
+Gap (negative closes) = Celah (negatif menutup)
+Use the last work bar ({} mm) = Pakai garis bantu terakhir ({} mm)
+Apply = Terapkan
+Slicing: {} pieces moved by {} mm. = Belah marker: {} potongan digeser {} mm.
+Cut piece = Potong jadi dua
+Across the grain = Melintang arah serat
+Along the grain = Searah serat
+Cut position = Posisi potong
+Seam allowance added each side = Kampuh tambahan tiap sisi
+Cut = Potong
+Piece cut in two; every copy was replaced by its two parts. = Potongan dibelah dua; tiap salinan diganti kedua bagiannya.
+Fuse block = Blok fusing
+Rectangle = Persegi
+Convex = Cembung
+Adjusted = Mengikuti bentuk
+Margin around the piece = Jarak di sekeliling potongan
+Shrinkage along the grain = Susut searah serat
+Shrinkage across the grain = Susut melintang serat
+Replace the piece by its block in this marker = Ganti potongan dengan bloknya di marker ini
+Make block = Buat blok
+Fuse block made. Check overlaps (Shift+F4): blocks are bigger than the pieces. = Blok fusing dibuat. Cek tumpang tindih (Shift+F4): blok lebih besar dari potongannya.
+Analogies = Analogi
+Size analogy = Analogi size
+Every piece in one size is replaced by the same piece in another size, in the same place. = Tiap potongan satu size diganti potongan yang sama di size lain, di tempat yang sama.
+to = ke
+Fabric analogy = Analogi kain
+The same marker on a fabric of another width. = Marker yang sama di kain dengan lebar lain.
+Pieces that no longer fit go back to the chart and are placed again automatically. = Potongan yang tidak muat lagi kembali ke bagan dan disusun ulang otomatis.
+Size analogy: {} copies changed to size {}. Not in that size: {}. = Analogi size: {} salinan diganti ke size {}. Tidak ada di size itu: {}.
+Size analogy: {} copies changed to size {}. = Analogi size: {} salinan diganti ke size {}.
+Fabric analogy: width {} mm. {} pieces did not fit and are placed again. = Analogi kain: lebar {} mm. {} potongan tidak muat dan disusun ulang.
+Fabric analogy: width {} mm. = Analogi kain: lebar {} mm.
+Stripe / check repeat = Ulangan garis / kotak
+Pieces with a motif point (Motif tools menu) are placed so that point sits on the repeat. = Potongan yang punya titik motif (menu Alat motif) disusun supaya titiknya tepat di ulangan.
+Repeat along the length (0 for none) = Ulangan memanjang (0 berarti tidak ada)
+Repeat across the width (0 for none) = Ulangan melebar (0 berarti tidak ada)
+First stripe at x / y = Garis pertama di x / y
+Tolerance = Toleransi
+Stripe / check repeat set. Misplaced motif pieces are outlined orange. = Ulangan garis / kotak diatur. Potongan bermotif yang salah tempat bergaris oranye.
+Background image = Gambar latar
+PNG, JPG or BMP of the fabric = PNG, JPG atau BMP dari kain
+Browse… = Telusuri…
+mm long = mm panjang
+mm wide = mm lebar
+One repeat of the image is = Satu ulangan gambar berukuran
+Start at x / y = Mulai di x / y
+Strength = Kekuatan
+Show = Tampilkan
+Remove = Hapus
+Additions / deletions = Tambah / hapus
+No pieces yet. Use File > Import pieces. = Belum ada potongan. Pakai Berkas > Impor potongan.
+Qty = Jml
+Per garment = Per pakaian
+L/R pairs = Pasang ki/ka
+On fold = Di lipatan
+Motif
+Every second copy is mirrored (left/right on a face-up spread) = Tiap salinan kedua dicerminkan (kiri/kanan di gelaran muka atas)
+Half piece cut on the fold: on folded or tubular fabric it must touch the fold = Setengah potongan di lipatan: di kain lipat atau tabung harus menempel lipatan
+Chart group name = Nama grup bagan
+Take = Ambil
+Take the next copy to place by hand = Ambil salinan berikutnya untuk ditaruh sendiri
+Delete this piece from the marker = Hapus potongan ini dari marker
+Unsaved changes = Perubahan belum disimpan
+This marker has changes that are not saved. = Marker ini punya perubahan yang belum disimpan.
+Don't save = Jangan simpan
+The language could not be kept for next time: {} = Pilihan bahasa tidak bisa disimpan untuk nanti: {}
+
+# ---- What cannot be read or done
+
+Cannot read {}: {} = Tidak bisa membaca {}: {}
+Marker file is damaged (copy refers to a missing piece). = Berkas marker rusak (salinan menunjuk potongan yang tidak ada).
+Not a Diamino marker file (.PLX). = Bukan berkas marker Diamino (.PLX).
+Not a Diamino order file (.PLX). = Bukan berkas order Diamino (.PLX).
+Not a Domino marker file: {} = Bukan berkas marker Domino: {}
+Some pieces could not be read from Diamino's models:\n{} = Beberapa potongan tidak bisa dibaca dari model Diamino:\n{}
+The .PLX file has no record definitions. = Berkas .PLX tidak punya definisi data.
+The .PLX has no fabric width. = Berkas .PLX tidak punya lebar kain.
+The .PLX lists no pieces. = Berkas .PLX tidak berisi potongan.
+The DXF has no piece outlines (layer 1). Export it from Diamino with Edit > Export as DXF. = DXF ini tidak punya garis tepi potongan (lapisan 1). Ekspor dari Diamino lewat Edit > Export as DXF.
+The adjusted outline crosses itself in a deep notch. Use the convex or rectangle block. = Garis yang mengikuti bentuk memotong dirinya di lekukan dalam. Pakai blok cembung atau persegi.
+The cut line must cross the piece, leaving two real parts. = Garis potong harus melewati potongan dan menghasilkan dua bagian.
+This marker did not come from Diamino. Open the Diamino marker (.PLX with its DXF export) first. = Marker ini bukan dari Diamino. Buka dulu marker Diamino (.PLX beserta ekspor DXF-nya).
+{} copies added in Domino are not in the Diamino order and were left out = {} salinan yang ditambahkan di Domino tidak ada di order Diamino dan tidak disertakan
+{} shapes in the DXF were not used (is it the DXF of this marker?) = {} bentuk di DXF tidak terpakai (apakah ini DXF marker ini?)
+{} placements refer to blocks that are not pieces and were skipped. = {} susunan menunjuk blok yang bukan potongan dan dilewati.
+{} pieces are still in the chart = {} potongan masih di bagan
+half piece (cut on fold) on open fabric = setengah potongan (di lipatan) di kain terbuka
+must lie against the fold = harus menempel lipatan
+motif off by {} mm = motif meleset {} mm
+piece {} is not in the model = potongan {} tidak ada di model
+model file {} not found = berkas model {} tidak ditemukan
+
+# ---- Cutting summary (tabs between the columns)
+
+Marker: {}
+Fabric width: {} mm = Lebar kain: {} mm
+Marker length: {} mm ({} m) = Panjang marker: {} mm ({} m)
+Efficiency: {} % = Efisiensi: {} %
+Lay-up: {*} ({} ply per spread) = Gelaran: {*} ({} lapis per gelaran)
+Pieces placed: {} / {} = Potongan tersusun: {} / {}
+Piece	Size	Qty	Placed	Cut	Perimeter (mm) = Potongan	Size	Jumlah	Tersusun	Terpotong	Keliling (mm)
+Cutting length per spread: {} m = Panjang potong per gelaran: {} m

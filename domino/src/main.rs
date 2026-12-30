@@ -5,6 +5,7 @@ mod app;
 mod glyph;
 mod icon;
 mod theme;
+mod words;
 
 fn main() -> eframe::Result {
     // A .dfm marker or .dxf pattern can be passed on the command line (e.g. "Open with").
@@ -19,6 +20,7 @@ fn main() -> eframe::Result {
     };
     eframe::run_native("Domino-Marker Making", options, Box::new(|cc| {
         theme::apply(&cc.egui_ctx);
+        modaros::lang::load();
         let mut app = app::App::new(open);
         if !cfg!(debug_assertions) {
             app.updates.start(&cc.egui_ctx);

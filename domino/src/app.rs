@@ -4,7 +4,9 @@
 
 use crate::glyph::{self, Glyph};
 use crate::theme;
+use crate::words::{tr, tr_lines};
 use domino::aama;
+use modaros::lang::{self, Lang};
 use domino::diamino;
 use domino::dxf::{self, Units};
 use domino::export;
@@ -241,7 +243,7 @@ impl App {
             tri_cache: Vec::new(),
             pending: Pending::None,
             allow_close: false,
-            updates: updater::Updater::new("domino.exe"),
+            updates: updater::Updater::new("domino.exe").in_words(tr),
             setup: None,
             title: String::new(),
             history: HashMap::new(),
@@ -394,11 +396,11 @@ impl App {
 
     fn import_dialog(&mut self, add: bool) {
         let picked = rfd::FileDialog::new()
-            .add_filter("Patterns (.mdro, .mdl, .dxf)", &["mdro", "mdl", "dxf"])
-            .add_filter("Modaros pattern", &["mdro"])
-            .add_filter("Modaris model", &["mdl"])
-            .add_filter("DXF-AAMA / DXF pattern", &["dxf"])
-            .set_title("Import pieces")
+            .add_filter(tr("Patterns (.mdro, .mdl, .dxf)"), &["mdro", "mdl", "dxf"])
+            .add_filter(tr("Modaros pattern"), &["mdro"])
+            .add_filter(tr("Modaris model"), &["mdl"])
+            .add_filter(tr("DXF-AAMA / DXF pattern"), &["dxf"])
+            .set_title(tr("Import pieces"))
             .pick_file();
         if let Some(p) = picked {
             self.import_from(&p, add);
@@ -420,18 +422,18 @@ impl App {
     fn setup_window(&mut self, ctx: &egui::Context) {
         let Some((mut s, add)) = self.setup.take() else { return };
         let (mut ok, mut no) = (false, false);
-        egui::Window::new(format!("Pieces from {}", s.name)).id(egui::Id::new("setup")).collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
+        egui::Window::new(tr(&format!("Pieces from {}", s.name))).id(egui::Id::new("setup")).collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
             for w in &s.warnings {
-                ui.colored_label(ui.visuals().warn_fg_color, w);
+                ui.colored_label(ui.visuals().warn_fg_color, tr(w));
             }
             let most = (ctx.content_rect().height() * 0.55).max(160.0);
             ui.horizontal_top(|ui| {
                 ui.vertical(|ui| {
-                    ui.strong("Garments in each size");
+                    ui.strong(tr("Garments in each size"));
                     egui::ScrollArea::vertical().id_salt("sizes").max_height(most).show(ui, |ui| {
                         egui::Grid::new("sizes").num_columns(2).striped(true).show(ui, |ui| {
                             for z in &mut s.sizes {
-                                ui.label(if z.name.is_empty() { "One size" } else { &z.name });
+                                ui.label(if z.name.is_empty() { tr("One size") } else { z.name.clone() });
                                 ui.add(egui::DragValue::new(&mut z.garments).range(0..=999));
                                 ui.end_row();
                             }
@@ -442,18 +444,18 @@ impl App {
                 ui.vertical(|ui| {
                     if s.fabrics.len() > 1 {
                         ui.horizontal(|ui| {
-                            ui.strong("Cloth");
+                            ui.strong(tr("Cloth"));
                             for f in &s.fabrics {
-                                ui.selectable_value(&mut s.fabric, f.clone(), if f.is_empty() { "none" } else { f });
+                                ui.selectable_value(&mut s.fabric, f.clone(), if f.is_empty() { tr("none") } else { f.clone() });
                             }
                         });
                     }
-                    ui.strong("Pieces for one garment");
+                    ui.strong(tr("Pieces for one garment"));
                     egui::ScrollArea::vertical().id_salt("pieces").max_height(most).show(ui, |ui| {
                         egui::Grid::new("pieces").num_columns(3).striped(true).spacing([24.0, 6.0]).show(ui, |ui| {
-                            ui.weak("Piece");
-                            ui.weak("Single");
-                            ui.weak("Left + right");
+                            ui.weak(tr("Piece"));
+                            ui.weak(tr("Single"));
+                            ui.weak(tr("Left + right"));
                             ui.end_row();
                             for q in s.pieces.iter_mut().filter(|q| q.fabric == s.fabric) {
                                 ui.label(&q.name);
@@ -468,8 +470,8 @@ impl App {
             ui.separator();
             let n = s.copies();
             ui.horizontal(|ui| {
-                ok = ui.add_enabled(n > 0, egui::Button::new(format!("Take {n} pieces"))).clicked();
-                no = ui.button("Cancel").clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape));
+                ok = ui.add_enabled(n > 0, egui::Button::new(tr(&format!("Take {n} pieces")))).clicked();
+                no = ui.button(tr("Cancel")).clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape));
             });
         });
         if ok {
@@ -530,10 +532,10 @@ impl App {
 
     fn open_dialog(&mut self) {
         let picked = rfd::FileDialog::new()
-            .add_filter("Markers (Domino .dfm, AAMA .dxf)", &["dfm", "dxf", "DXF"])
-            .add_filter("Domino marker", &["dfm"])
-            .add_filter("AAMA / ASTM DXF marker", &["dxf", "DXF"])
-            .set_title("Open marker")
+            .add_filter(tr("Markers (Domino .dfm, AAMA .dxf)"), &["dfm", "dxf", "DXF"])
+            .add_filter(tr("Domino marker"), &["dfm"])
+            .add_filter(tr("AAMA / ASTM DXF marker"), &["dxf", "DXF"])
+            .set_title(tr("Open marker"))
             .pick_file();
         if let Some(p) = picked {
             self.open_from(&p);
@@ -597,9 +599,9 @@ impl App {
         let path = match (&self.file, save_as) {
             (Some(p), false) => Some(p.clone()),
             _ => rfd::FileDialog::new()
-                .add_filter("Domino marker", &["dfm"])
+                .add_filter(tr("Domino marker"), &["dfm"])
                 .set_file_name(format!("{}.dfm", safe_name(&self.marker.name)))
-                .set_title("Save marker")
+                .set_title(tr("Save marker"))
                 .save_file(),
         };
         let Some(path) = path else { return false };
@@ -652,7 +654,7 @@ impl App {
         let path = rfd::FileDialog::new()
             .add_filter(filter, &[ext])
             .set_file_name(format!("{}{suffix}.{ext}", safe_name(&self.marker.name)))
-            .set_title("Export")
+            .set_title(tr("Export"))
             .save_file();
         if let Some(p) = path {
             match std::fs::write(&p, content) {
@@ -669,9 +671,9 @@ impl App {
             return;
         }
         let Some(path) = rfd::FileDialog::new()
-            .add_filter("PNG image", &["png"])
+            .add_filter(tr("PNG image"), &["png"])
             .set_file_name(format!("{}.png", safe_name(&self.marker.name)))
-            .set_title("Save marker image")
+            .set_title(tr("Save marker image"))
             .save_file()
         else {
             return;
@@ -1297,21 +1299,21 @@ impl App {
         egui::TopBottomPanel::top("menu").frame(theme::panel().inner_margin(egui::Margin::symmetric(6, 3))).show_separator_line(false).show(ctx, |ui| {
             egui::MenuBar::new().ui(ui, |ui| {
                 ui.spacing_mut().item_spacing.x = 3.0;
-                ui.label(RichText::new("✂ Domino").strong().color(theme::ACCENT));
+                ui.label(RichText::new(tr("✂ Domino")).strong().color(theme::ACCENT));
                 ui.add_space(6.0);
                 let info_w = 30.0;
                 let w = ((ui.available_width() - info_w - 6.0 * 3.0) / 5.0).max(60.0);
-                let item = |label: &'static str| egui::Button::new(label).min_size(Vec2::new(w, 24.0)).frame_when_inactive(true);
+                let item = |label: &'static str| egui::Button::new(tr(label)).min_size(Vec2::new(w, 24.0)).frame_when_inactive(true);
                 MenuButton::from_button(item("File")).ui(ui, |ui| self.file_menu(ui, ctx));
                 MenuButton::from_button(item("Edit")).ui(ui, |ui| self.edit_menu(ui));
                 MenuButton::from_button(item("Display")).ui(ui, |ui| self.display_menu(ui));
                 MenuButton::from_button(item("Tools")).ui(ui, |ui| self.tools_menu(ui));
                 MenuButton::from_button(item("Motif tools")).ui(ui, |ui| self.motif_menu(ui));
-                MenuButton::from_button(egui::Button::new(RichText::new("ℹ").color(theme::ACCENT)).min_size(Vec2::new(info_w, 24.0)).frame_when_inactive(true)).ui(ui, |ui| {
-                    if ui.button("Keyboard and mouse…  Ctrl+H").clicked() {
+                MenuButton::from_button(egui::Button::new(RichText::new(tr("ℹ")).color(theme::ACCENT)).min_size(Vec2::new(info_w, 24.0)).frame_when_inactive(true)).ui(ui, |ui| {
+                    if ui.button(tr("Keyboard and mouse…  Ctrl+H")).clicked() {
                         self.win.help = true;
                     }
-                    if ui.button("About Domino-Marker Making…").clicked() {
+                    if ui.button(tr("About Domino-Marker Making…")).clicked() {
                         self.win.about = true;
                     }
                 });
@@ -1320,7 +1322,7 @@ impl App {
     }
 
     fn motif_menu(&mut self, ui: &mut egui::Ui) {
-        if ui.button("Stripe / check repeat (wefts)…").clicked() {
+        if ui.button(tr("Stripe / check repeat (wefts)…")).clicked() {
             if let Some(m) = &self.marker.motif {
                 self.dlg.motif_edit = m.clone();
             }
@@ -1328,28 +1330,28 @@ impl App {
         }
         let t = self.target();
         ui.separator();
-        if ui.add_enabled(t.is_some(), egui::Button::new("Motif point at piece centre")).clicked() {
+        if ui.add_enabled(t.is_some(), egui::Button::new(tr("Motif point at piece centre"))).clicked() {
             self.set_motif_point(t.unwrap(), false);
         }
-        if ui.add_enabled(t.is_some(), egui::Button::new("Motif point at grain-line middle")).clicked() {
+        if ui.add_enabled(t.is_some(), egui::Button::new(tr("Motif point at grain-line middle"))).clicked() {
             self.set_motif_point(t.unwrap(), true);
         }
-        if ui.add_enabled(t.is_some(), egui::Button::new("Remove motif point")).clicked() {
+        if ui.add_enabled(t.is_some(), egui::Button::new(tr("Remove motif point"))).clicked() {
             let d = self.marker.instances[t.unwrap()].def;
             self.checkpoint();
             self.marker.pieces[d].motif_point = None;
         }
         ui.separator();
         let placed = self.selected.filter(|&i| self.marker.instances[i].pos.is_some());
-        if ui.add_enabled(placed.is_some() && self.marker.motif.is_some(), egui::Button::new("Snap piece to the repeat")).clicked() {
+        if ui.add_enabled(placed.is_some() && self.marker.motif.is_some(), egui::Button::new(tr("Snap piece to the repeat"))).clicked() {
             let i = placed.unwrap();
             self.edit_piece(i);
             if !self.marker.snap_to_motif(i) {
                 self.status = "No free spot on the repeat near this piece.".into();
             }
         }
-        ui.checkbox(&mut self.motif_snap, "Snap motif pieces when moved");
-        if ui.add_enabled(self.marker.motif.is_some(), egui::Button::new("Switch motif matching off")).clicked() {
+        ui.checkbox(&mut self.motif_snap, tr("Snap motif pieces when moved"));
+        if ui.add_enabled(self.marker.motif.is_some(), egui::Button::new(tr("Switch motif matching off"))).clicked() {
             self.checkpoint();
             self.marker.motif = None;
         }
@@ -1376,66 +1378,66 @@ impl App {
     }
 
     fn file_menu(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
-        if ui.button("New marker").clicked() {
+        if ui.button(tr("New marker")).clicked() {
             self.pending = Pending::New;
         }
-        if ui.button("Open marker (.dfm / AAMA .dxf)…  Ctrl+O").clicked() {
+        if ui.button(tr("Open marker (.dfm / AAMA .dxf)…  Ctrl+O")).clicked() {
             self.pending = Pending::Open;
         }
-        if ui.button("Import pieces (.mdro, .mdl, .dxf)…  Ctrl+I").clicked() {
+        if ui.button(tr("Import pieces (.mdro, .mdl, .dxf)…  Ctrl+I")).clicked() {
             self.pending = Pending::Import;
         }
-        if ui.button("Add pieces from another pattern…").clicked() {
+        if ui.button(tr("Add pieces from another pattern…")).clicked() {
             self.import_dialog(true);
         }
-        if ui.button("Open Diamino order or marker (.PLX)…").clicked() {
+        if ui.button(tr("Open Diamino order or marker (.PLX)…")).clicked() {
             self.open_plx_dialog();
         }
         ui.horizontal(|ui| {
-            if ui.button("Add another marker at the end…").clicked() {
+            if ui.button(tr("Add another marker at the end…")).clicked() {
                 self.add_marker_dialog();
             }
-            ui.checkbox(&mut self.dlg.add_marker_turn, "turned 180°");
+            ui.checkbox(&mut self.dlg.add_marker_turn, tr("turned 180°"));
         });
         ui.separator();
-        if ui.button("Save  Ctrl+E").clicked() {
+        if ui.button(tr("Save  Ctrl+E")).clicked() {
             self.save(false);
         }
-        if ui.button("Save as…").clicked() {
+        if ui.button(tr("Save as…")).clicked() {
             self.save(true);
         }
         let from_diamino = self.marker.diamino.is_some();
         if ui
-            .add_enabled(from_diamino, egui::Button::new("Save as Diamino marker (.PLX)…"))
-            .on_disabled_hover_text("Only for markers opened from a Diamino .PLX with its DXF export.")
+            .add_enabled(from_diamino, egui::Button::new(tr("Save as Diamino marker (.PLX)…")))
+            .on_disabled_hover_text(tr("Only for markers opened from a Diamino .PLX with its DXF export."))
             .clicked()
         {
             self.save_diamino();
         }
         ui.separator();
-        ui.label(RichText::new("Export").small().color(theme::TEXT_DIM));
-        if ui.button("Marker for Gerber / Optitex (AAMA DXF)…").clicked() {
+        ui.label(RichText::new(tr("Export")).small().color(theme::TEXT_DIM));
+        if ui.button(tr("Marker for Gerber / Optitex (AAMA DXF)…")).clicked() {
             self.export("aama");
         }
-        if ui.button("Pieces only (AAMA DXF)…").clicked() {
+        if ui.button(tr("Pieces only (AAMA DXF)…")).clicked() {
             self.export("aama_pieces");
         }
-        if ui.button("Cutter / CAD outline (plain DXF)…").clicked() {
+        if ui.button(tr("Cutter / CAD outline (plain DXF)…")).clicked() {
             self.export("dxf");
         }
-        if ui.button("Plot (HP-GL .plt)…  Ctrl+T").clicked() {
+        if ui.button(tr("Plot (HP-GL .plt)…  Ctrl+T")).clicked() {
             self.export("plt");
         }
         ui.separator();
-        if ui.button("Print data…  Ctrl+R").clicked() {
+        if ui.button(tr("Print data…  Ctrl+R")).clicked() {
             self.win.print = true;
         }
-        if ui.button("Save marker image (PNG)…").clicked() {
+        if ui.button(tr("Save marker image (PNG)…")).clicked() {
             self.shot_requested = true;
             ctx.send_viewport_cmd(ViewportCommand::Screenshot(Default::default()));
         }
         ui.separator();
-        if ui.button("Quit  Ctrl+X").clicked() {
+        if ui.button(tr("Quit  Ctrl+X")).clicked() {
             ctx.send_viewport_cmd(ViewportCommand::Close);
         }
     }
@@ -1443,83 +1445,95 @@ impl App {
     fn edit_menu(&mut self, ui: &mut egui::Ui) {
         let t = self.target();
         let placed = self.selected.filter(|&i| self.marker.instances.get(i).is_some_and(|x| x.pos.is_some()));
-        if ui.add_enabled(!self.undo.is_empty(), egui::Button::new("Undo  Ctrl+Z")).clicked() {
+        if ui.add_enabled(!self.undo.is_empty(), egui::Button::new(tr("Undo  Ctrl+Z"))).clicked() {
             self.undo();
         }
-        if ui.add_enabled(!self.redo.is_empty(), egui::Button::new("Redo  Ctrl+Y")).clicked() {
+        if ui.add_enabled(!self.redo.is_empty(), egui::Button::new(tr("Redo  Ctrl+Y"))).clicked() {
             self.redo();
         }
         ui.separator();
-        if ui.add_enabled(t.is_some(), egui::Button::new("Rotate 90°  Num 5")).clicked() {
+        if ui.add_enabled(t.is_some(), egui::Button::new(tr("Rotate 90°  Num 5"))).clicked() {
             self.rotate90(t.unwrap());
         }
-        if ui.add_enabled(t.is_some(), egui::Button::new("Fine rotation +  Num 9")).clicked() {
+        if ui.add_enabled(t.is_some(), egui::Button::new(tr("Fine rotation +  Num 9"))).clicked() {
             self.fine_rotate(t.unwrap(), 1.0);
         }
-        if ui.add_enabled(t.is_some(), egui::Button::new("Fine rotation −  Num 3")).clicked() {
+        if ui.add_enabled(t.is_some(), egui::Button::new(tr("Fine rotation −  Num 3"))).clicked() {
             self.fine_rotate(t.unwrap(), -1.0);
         }
-        if ui.add_enabled(t.is_some(), egui::Button::new("Symmetry X  X")).clicked() {
+        if ui.add_enabled(t.is_some(), egui::Button::new(tr("Symmetry X  X"))).clicked() {
             self.symmetry(t.unwrap(), false);
         }
-        if ui.add_enabled(t.is_some(), egui::Button::new("Symmetry Y  Y")).clicked() {
+        if ui.add_enabled(t.is_some(), egui::Button::new(tr("Symmetry Y  Y"))).clicked() {
             self.symmetry(t.unwrap(), true);
         }
         ui.separator();
-        if ui.add_enabled(t.is_some(), egui::Button::new("Duplicate piece  .")).clicked() {
+        if ui.add_enabled(t.is_some(), egui::Button::new(tr("Duplicate piece  ."))).clicked() {
             self.duplicate(t.unwrap());
         }
-        if ui.add_enabled(t.is_some(), egui::Button::new("Complete duplication (one more garment)  *")).clicked() {
+        if ui.add_enabled(t.is_some(), egui::Button::new(tr("Complete duplication (one more garment)  *"))).clicked() {
             self.complete_duplication(t.unwrap());
         }
-        if ui.add_enabled(t.is_some(), egui::Button::new("Reject piece to chart  Num 7")).clicked() {
+        if ui.add_enabled(t.is_some(), egui::Button::new(tr("Reject piece to chart  Num 7"))).clicked() {
             self.reject(t.unwrap());
         }
-        if ui.button("Reject all  0, 7").clicked() {
+        if ui.button(tr("Reject all  0, 7")).clicked() {
             self.reject_all();
         }
-        if ui.add_enabled(placed.is_some(), egui::Button::new("Previous position  Num 1")).clicked() {
+        if ui.add_enabled(placed.is_some(), egui::Button::new(tr("Previous position  Num 1"))).clicked() {
             self.previous_position(placed.unwrap());
         }
-        if ui.add_enabled(self.last_rejected.is_some(), egui::Button::new("Recover last rejected piece  0, 1")).clicked() {
+        if ui.add_enabled(self.last_rejected.is_some(), egui::Button::new(tr("Recover last rejected piece  0, 1"))).clicked() {
             self.recover_last();
         }
         ui.separator();
-        if ui.add_enabled(placed.is_some(), egui::Button::new("Align on fabric centre / edges  F8")).clicked() {
+        if ui.add_enabled(placed.is_some(), egui::Button::new(tr("Align on fabric centre / edges  F8"))).clicked() {
             self.align_fabric(placed.unwrap());
         }
-        if ui.add_enabled(placed.is_some(), egui::Button::new("Align with nearest piece (horizontal)  F6")).clicked() {
+        if ui.add_enabled(placed.is_some(), egui::Button::new(tr("Align with nearest piece (horizontal)  F6"))).clicked() {
             self.align_neighbour(placed.unwrap(), true);
         }
-        if ui.add_enabled(placed.is_some(), egui::Button::new("Align with nearest piece (vertical)  Shift+F6")).clicked() {
+        if ui.add_enabled(placed.is_some(), egui::Button::new(tr("Align with nearest piece (vertical)  Shift+F6"))).clicked() {
             self.align_neighbour(placed.unwrap(), false);
         }
     }
 
     fn display_menu(&mut self, ui: &mut egui::Ui) {
-        if ui.button("Full marker  Home").clicked() {
+        ui.menu_button(tr("Language / Bahasa"), |ui| {
+            for (l, name) in [(Lang::English, "English"), (Lang::Bahasa, "Bahasa Indonesia")] {
+                if ui.selectable_label(lang::now() == l, name).clicked() {
+                    lang::set(l);
+                    if let Err(e) = lang::keep() {
+                        self.status = format!("The language could not be kept for next time: {e}");
+                    }
+                    ui.close();
+                }
+            }
+        });
+        ui.separator();
+        if ui.button(tr("Full marker  Home")).clicked() {
             self.show_whole_marker();
         }
-        if ui.button("Full width  Shift+Home").clicked() {
+        if ui.button(tr("Full width  Shift+Home")).clicked() {
             self.show_full_width();
         }
-        if ui.button("Zoom window  F7").clicked() {
+        if ui.button(tr("Zoom window  F7")).clicked() {
             self.zoom_mode = true;
             self.status = "Zoom: drag a rectangle on the marker.".into();
         }
         ui.separator();
-        ui.checkbox(&mut self.prefs.show_labels, "Piece names");
-        ui.checkbox(&mut self.prefs.show_grain, "Grain lines");
-        ui.checkbox(&mut self.prefs.show_end_bar, "End-of-marker bar  Shift+F3");
+        ui.checkbox(&mut self.prefs.show_labels, tr("Piece names"));
+        ui.checkbox(&mut self.prefs.show_grain, tr("Grain lines"));
+        ui.checkbox(&mut self.prefs.show_end_bar, tr("End-of-marker bar  Shift+F3"));
         ui.horizontal(|ui| {
-            ui.label("Piece transparency");
+            ui.label(tr("Piece transparency"));
             ui.add(egui::Slider::new(&mut self.prefs.piece_alpha, 0.3..=1.0).show_value(false));
         });
         ui.separator();
-        if ui.add_enabled(!self.bars.is_empty(), egui::Button::new("Clear work bars")).clicked() {
+        if ui.add_enabled(!self.bars.is_empty(), egui::Button::new(tr("Clear work bars"))).clicked() {
             self.bars.clear();
         }
-        if ui.button("Background image…").clicked() {
+        if ui.button(tr("Background image…")).clicked() {
             if let Some(b) = &self.marker.background {
                 self.dlg.bg_edit = b.clone();
             }
@@ -1529,31 +1543,31 @@ impl App {
 
     fn tools_menu(&mut self, ui: &mut egui::Ui) {
         let busy = self.nesting.is_some();
-        if ui.button("Marker generalities…").clicked() {
+        if ui.button(tr("Marker generalities…")).clicked() {
             self.win.generalities = true;
         }
-        if ui.button("Additions / deletions (pieces and quantities)…").clicked() {
+        if ui.button(tr("Additions / deletions (pieces and quantities)…")).clicked() {
             self.win.pieces = true;
         }
-        if ui.button("Preferences…").clicked() {
+        if ui.button(tr("Preferences…")).clicked() {
             self.win.prefs = true;
         }
         ui.separator();
         let t = self.target();
-        if ui.button("Marriage / separate  F5").clicked() {
+        if ui.button(tr("Marriage / separate  F5")).clicked() {
             self.marriage();
         }
-        if ui.button("Slicing (insert or close a gap)…").clicked() {
+        if ui.button(tr("Slicing (insert or close a gap)…")).clicked() {
             self.dlg.slice_at = self.pointer_world.map(|p| p.x).unwrap_or(0.0).max(0.0);
             self.dlg.slicing = true;
         }
-        if ui.add_enabled(t.is_some(), egui::Button::new("Cut piece…")).clicked() {
+        if ui.add_enabled(t.is_some(), egui::Button::new(tr("Cut piece…"))).clicked() {
             self.dlg.cut = true;
         }
-        if ui.add_enabled(t.is_some(), egui::Button::new("Fuse block (LogiCut)…")).clicked() {
+        if ui.add_enabled(t.is_some(), egui::Button::new(tr("Fuse block (LogiCut)…"))).clicked() {
             self.dlg.fuse = true;
         }
-        if ui.button("Analogies (size / fabric width)…").clicked() {
+        if ui.button(tr("Analogies (size / fabric width)…")).clicked() {
             let sizes = self.marker.sizes();
             if self.dlg.analogy_from.is_empty() {
                 self.dlg.analogy_from = sizes.first().cloned().unwrap_or_default();
@@ -1563,28 +1577,28 @@ impl App {
             self.dlg.analogy = true;
         }
         ui.horizontal(|ui| {
-            ui.label("Pairing");
-            ui.selectable_value(&mut self.pairing, true, "On  F10");
-            ui.selectable_value(&mut self.pairing, false, "Off  F11");
+            ui.label(tr("Pairing"));
+            ui.selectable_value(&mut self.pairing, true, tr("On  F10"));
+            ui.selectable_value(&mut self.pairing, false, tr("Off  F11"));
         });
         ui.separator();
-        if ui.add_enabled(!busy, egui::Button::new("Automatic finishing (place the chart)  F9")).clicked() {
+        if ui.add_enabled(!busy, egui::Button::new(tr("Automatic finishing (place the chart)  F9"))).clicked() {
             self.start_job(Job::Finish);
         }
-        if ui.add_enabled(!busy, egui::Button::new("Automatic placement of everything again")).clicked() {
+        if ui.add_enabled(!busy, egui::Button::new(tr("Automatic placement of everything again"))).clicked() {
             self.start_job(Job::Renest);
         }
-        if ui.add_enabled(!busy, egui::Button::new("Optimizer (several tries, keep the shortest)")).clicked() {
+        if ui.add_enabled(!busy, egui::Button::new(tr("Optimizer (several tries, keep the shortest)"))).clicked() {
             self.start_job(Job::Optimize);
         }
-        if ui.add_enabled(!busy, egui::Button::new("Shaker (compact towards the start)")).clicked() {
+        if ui.add_enabled(!busy, egui::Button::new(tr("Shaker (compact towards the start)"))).clicked() {
             self.shaker();
         }
         ui.separator();
-        if ui.button("Overlap check…  Shift+F4").clicked() {
+        if ui.button(tr("Overlap check…  Shift+F4")).clicked() {
             self.win.overlaps = true;
         }
-        if ui.add_enabled(self.target().is_some(), egui::Button::new("Piece information…  Shift+F5")).clicked() {
+        if ui.add_enabled(self.target().is_some(), egui::Button::new(tr("Piece information…  Shift+F5"))).clicked() {
             self.win.info = true;
         }
     }
@@ -1609,12 +1623,12 @@ impl App {
                 ui.allocate_ui_with_layout(Vec2::new(tiles_w, TILE.y + 4.0), Layout::left_to_right(Align::Center), |ui| {
                     ui.set_min_width(tiles_w);
                     if self.marker.pieces.is_empty() {
-                        ui.label(RichText::new("Chart — pieces to place appear here after File > Import pieces.").color(theme::TEXT_DIM));
+                        ui.label(RichText::new(tr("Chart — pieces to place appear here after File > Import pieces.")).color(theme::TEXT_DIM));
                         return;
                     }
                     if defs.is_empty() {
                         (self.chart_page, self.chart_pages) = (0, 1);
-                        ui.label(RichText::new("No pieces in this group.").color(theme::TEXT_DIM));
+                        ui.label(RichText::new(tr("No pieces in this group.")).color(theme::TEXT_DIM));
                         return;
                     }
                     let per_page = ((tiles_w + 6.0) / (TILE.x + 6.0)).floor().max(1.0) as usize;
@@ -1642,7 +1656,7 @@ impl App {
                         painter.text(Pos2::new(resp.rect.center().x, resp.rect.bottom() - 17.0), Align2::CENTER_CENTER, name, FontId::proportional(10.5), if n == 0 { theme::TEXT_DIM } else { theme::TEXT });
                         painter.text(Pos2::new(resp.rect.center().x, resp.rect.bottom() - 6.0), Align2::CENTER_CENTER, format!("{n}"), FontId::proportional(10.5), if n == 0 { theme::TEXT_DIM } else { theme::WARN });
                         let tip = if n == 0 { "All copies of this piece are on the marker" } else { "Click to take this piece, then click on the marker" };
-                        if resp.on_hover_text(tip).clicked() {
+                        if resp.on_hover_text(tr(tip)).clicked() {
                             if on {
                                 self.held = None;
                             } else {
@@ -1686,27 +1700,27 @@ impl App {
             let right = Align2::RIGHT_CENTER;
             egui::Grid::new("data_grid").spacing([6.0, 5.0]).show(ui, |ui| {
                 // Row 1.
-                ui.add_sized([210.0, h], egui::TextEdit::singleline(&mut self.marker.name).hint_text("Marker name")).on_hover_text("Marker name");
+                ui.add_sized([210.0, h], egui::TextEdit::singleline(&mut self.marker.name).hint_text(tr("Marker name"))).on_hover_text(tr("Marker name"));
                 tag(ui, "Length", true);
-                value_box(ui, fld, &format!("{:.3}", self.marker.length() / 1000.0), right, Sense::hover()).on_hover_text("Marker length");
+                value_box(ui, fld, &format!("{:.3}", self.marker.length() / 1000.0), right, Sense::hover()).on_hover_text(tr("Marker length"));
                 unit(ui, "m");
                 tag(ui, "Posit.", false);
-                value_box(ui, fld, &format!("{} / {}", self.marker.placed_count(), self.marker.instances.len()), right, Sense::hover()).on_hover_text("Pieces placed / pieces in the order");
+                value_box(ui, fld, &format!("{} / {}", self.marker.placed_count(), self.marker.instances.len()), right, Sense::hover()).on_hover_text(tr("Pieces placed / pieces in the order"));
                 unit(ui, "");
                 tag(ui, "Used", false);
                 // "+ 0.0" turns -0.0 into 0.0, so an empty marker shows 0.000, not -0.000.
-                value_box(ui, fld, &format!("{:.3}", (self.marker.placed_area() / 1e6).max(0.0) + 0.0), right, Sense::hover()).on_hover_text("Area of the placed pieces");
+                value_box(ui, fld, &format!("{:.3}", (self.marker.placed_area() / 1e6).max(0.0) + 0.0), right, Sense::hover()).on_hover_text(tr("Area of the placed pieces"));
                 unit(ui, "m²");
-                ui.vertical_centered(|ui| ui.label(RichText::new("Scale").size(12.5)));
+                ui.vertical_centered(|ui| ui.label(RichText::new(tr("Scale")).size(12.5)));
                 tag(ui, "Pos.max", false);
-                value_box(ui, fld, &pos_max, right, Sense::hover()).on_hover_text(&pos_tip);
+                value_box(ui, fld, &pos_max, right, Sense::hover()).on_hover_text(tr(&pos_tip));
                 unit(ui, "m");
                 ui.horizontal(|ui| {
                     ui.add_space(14.0);
                     if wide {
                         self.options_row1(ui);
                     } else {
-                        MenuButton::from_button(egui::Button::new("Options…").min_size(Vec2::new(90.0, h))).ui(ui, |ui| {
+                        MenuButton::from_button(egui::Button::new(tr("Options…")).min_size(Vec2::new(90.0, h))).ui(ui, |ui| {
                             ui.horizontal(|ui| self.options_row1(ui));
                             ui.horizontal(|ui| self.options_row2(ui));
                         });
@@ -1717,25 +1731,25 @@ impl App {
                 // Row 2.
                 let left = self.marker.instances.len() - self.marker.placed_count();
                 ui.allocate_ui_with_layout(Vec2::new(210.0, h), Layout::right_to_left(Align::Center), |ui| {
-                    value_box(ui, Vec2::new(84.0, h), &format!("{left}"), right, Sense::hover()).on_hover_text("Pieces left in the chart");
+                    value_box(ui, Vec2::new(84.0, h), &format!("{left}"), right, Sense::hover()).on_hover_text(tr("Pieces left in the chart"));
                 });
                 tag(ui, "Width", true);
                 let mut wm = self.marker.fabric_width / 1000.0;
-                if ui.add_sized(fld, egui::DragValue::new(&mut wm).range(0.1..=6.0).speed(0.001).fixed_decimals(3)).on_hover_text("Fabric width (drag or type)").changed() {
+                if ui.add_sized(fld, egui::DragValue::new(&mut wm).range(0.1..=6.0).speed(0.001).fixed_decimals(3)).on_hover_text(tr("Fabric width (drag or type)")).changed() {
                     self.marker.fabric_width = (wm * 1000.0).round();
                 }
                 unit(ui, "m");
                 tag(ui, "Page", false);
-                value_box(ui, fld, &format!("{} / {}", self.chart_page + 1, self.chart_pages), right, Sense::hover()).on_hover_text("Chart page");
+                value_box(ui, fld, &format!("{} / {}", self.chart_page + 1, self.chart_pages), right, Sense::hover()).on_hover_text(tr("Chart page"));
                 unit(ui, "");
                 tag(ui, "Effic.", true);
-                value_box(ui, fld, &format!("{:.2}", self.marker.efficiency()), right, Sense::hover()).on_hover_text("Efficiency");
+                value_box(ui, fld, &format!("{:.2}", self.marker.efficiency()), right, Sense::hover()).on_hover_text(tr("Efficiency"));
                 unit(ui, "%");
                 // 1 point ≈ 0.2646 mm on a 96 dpi screen at 100 % zoom.
                 let ratio = 1.0 / (self.view.scale * ui.ctx().pixels_per_point() * 0.2646).max(1e-6);
-                value_box(ui, Vec2::new(64.0, h), &format!("1:{ratio:.0}"), Align2::CENTER_CENTER, Sense::hover()).on_hover_text("Screen scale");
+                value_box(ui, Vec2::new(64.0, h), &format!("1:{ratio:.0}"), Align2::CENTER_CENTER, Sense::hover()).on_hover_text(tr("Screen scale"));
                 tag(ui, "Rot.", false);
-                value_box(ui, Vec2::new(78.0, h), &rot, right, Sense::hover()).on_hover_text("Rotation of the piece (M = mirrored)");
+                value_box(ui, Vec2::new(78.0, h), &rot, right, Sense::hover()).on_hover_text(tr("Rotation of the piece (M = mirrored)"));
                 unit(ui, "deg");
                 if wide {
                     ui.horizontal(|ui| {
@@ -1743,7 +1757,7 @@ impl App {
                         self.options_row2(ui);
                     });
                 } else {
-                    ui.label("");
+                    ui.label(tr(""));
                 }
                 ui.end_row();
             });
@@ -1770,41 +1784,41 @@ impl App {
                 ui.spacing_mut().item_spacing.x = 3.0;
                 for (k, (val, hint)) in [(name, "piece"), (size, "size"), (code, "copy")].into_iter().enumerate() {
                     let w = if k == 2 { 203.0 } else { 345.0 } * unit_w;
-                    piece_field(ui, Vec2::new(w, h), &val, hint);
+                    piece_field(ui, Vec2::new(w, h), &if k == 2 { tr(&val) } else { val }, &tr(hint));
                 }
                 ui.add_space(145.0 * unit_w - 3.0);
-                piece_field(ui, Vec2::new(345.0 * unit_w, h), &model, "model");
-                piece_field(ui, Vec2::new(345.0 * unit_w, h), "", "variant");
+                piece_field(ui, Vec2::new(345.0 * unit_w, h), &model, &tr("model"));
+                piece_field(ui, Vec2::new(345.0 * unit_w, h), "", &tr("variant"));
             });
         });
     }
 
     /// Spacing, lowering and the rotation rule (inline on wide screens, else under "Options…").
     fn options_row1(&mut self, ui: &mut egui::Ui) {
-        ui.label(RichText::new("Spacing F2").color(theme::TEXT_DIM));
-        ui.selectable_value(&mut self.spacing, Spacing::Contact, "Contact");
-        ui.selectable_value(&mut self.spacing, Spacing::Gap, "Gap");
+        ui.label(RichText::new(tr("Spacing F2")).color(theme::TEXT_DIM));
+        ui.selectable_value(&mut self.spacing, Spacing::Contact, tr("Contact"));
+        ui.selectable_value(&mut self.spacing, Spacing::Gap, tr("Gap"));
         ui.add_enabled(self.spacing == Spacing::Gap, egui::DragValue::new(&mut self.marker.gap).range(0.0..=50.0).speed(0.1).suffix(" mm"));
         ui.add_space(8.0);
-        ui.label(RichText::new("Lowering F3").color(theme::TEXT_DIM));
-        ui.selectable_value(&mut self.auto_lowering, true, "Auto");
-        ui.selectable_value(&mut self.auto_lowering, false, "Manual");
+        ui.label(RichText::new(tr("Lowering F3")).color(theme::TEXT_DIM));
+        ui.selectable_value(&mut self.auto_lowering, true, tr("Auto"));
+        ui.selectable_value(&mut self.auto_lowering, false, tr("Manual"));
         ui.add_space(8.0);
-        ui.label(RichText::new("VariP").color(theme::TEXT_DIM));
-        egui::ComboBox::from_id_salt("rotation").width(110.0).selected_text(self.marker.rotation.label()).show_ui(ui, |ui| {
+        ui.label(RichText::new(tr("VariP")).color(theme::TEXT_DIM));
+        egui::ComboBox::from_id_salt("rotation").width(110.0).selected_text(tr(self.marker.rotation.label())).show_ui(ui, |ui| {
             for r in [RotationRule::Fixed, RotationRule::Half, RotationRule::Quarter] {
-                ui.selectable_value(&mut self.marker.rotation, r, r.label());
+                ui.selectable_value(&mut self.marker.rotation, r, tr(r.label()));
             }
-        }).response.on_hover_text("Rotations allowed for every piece");
+        }).response.on_hover_text(tr("Rotations allowed for every piece"));
     }
 
     /// Lay-up, pairing and mirror.
     fn options_row2(&mut self, ui: &mut egui::Ui) {
-                ui.label(RichText::new("Lay-up").color(theme::TEXT_DIM));
+                ui.label(RichText::new(tr("Lay-up")).color(theme::TEXT_DIM));
                 let mut f = self.marker.fabric;
-                egui::ComboBox::from_id_salt("layup").width(100.0).selected_text(f.label()).show_ui(ui, |ui| {
+                egui::ComboBox::from_id_salt("layup").width(100.0).selected_text(tr(f.label())).show_ui(ui, |ui| {
                     for k in FabricType::ALL {
-                        ui.selectable_value(&mut f, k, k.label());
+                        ui.selectable_value(&mut f, k, tr(k.label()));
                     }
                 });
                 if f != self.marker.fabric {
@@ -1817,11 +1831,11 @@ impl App {
                     };
                 }
                 ui.add_space(8.0);
-                ui.label(RichText::new("Pairing F10/F11").color(theme::TEXT_DIM));
-                ui.selectable_value(&mut self.pairing, true, "On");
-                ui.selectable_value(&mut self.pairing, false, "Off");
+                ui.label(RichText::new(tr("Pairing F10/F11")).color(theme::TEXT_DIM));
+                ui.selectable_value(&mut self.pairing, true, tr("On"));
+                ui.selectable_value(&mut self.pairing, false, tr("Off"));
                 ui.add_space(8.0);
-                ui.checkbox(&mut self.marker.allow_flip, "Mirror").on_hover_text("Allows X / Y symmetry (fabric with no right/wrong side)");
+                ui.checkbox(&mut self.marker.allow_flip, tr("Mirror")).on_hover_text(tr("Allows X / Y symmetry (fabric with no right/wrong side)"));
     }
 
     /// The function column on the right, laid out like Diamino's: Page and Group spinners on top,
@@ -1854,9 +1868,9 @@ impl App {
         let w = ui.available_width();
 
         let total = self.marker.instances.len();
-        ui.vertical_centered(|ui| ui.label(RichText::new(format!("{} / {total}", total - self.marker.placed_count())).size(13.0)))
+        ui.vertical_centered(|ui| ui.label(RichText::new(tr(&format!("{} / {total}", total - self.marker.placed_count()))).size(13.0)))
             .response
-            .on_hover_text("Pieces still in the chart / all pieces");
+            .on_hover_text(tr("Pieces still in the chart / all pieces"));
         ui.add_space(4.0);
         caption(ui, "Page");
         let page = format!("{}/{}", self.chart_page + 1, self.chart_pages);
@@ -1868,13 +1882,13 @@ impl App {
         }
         ui.add_space(6.0);
         caption(ui, "Group");
-        let (step, mid) = spinner(ui, w, &self.group_label(), "Previous group (Shift+F1)", "Next group (F1)", "Click to choose a size or group");
+        let (step, mid) = spinner(ui, w, &tr(&self.group_label()), "Previous group (Shift+F1)", "Next group (F1)", "Click to choose a size or group");
         if step != 0 {
             self.cycle_group(step);
         }
         egui::Popup::menu(&mid).show(|ui| {
             for g in self.group_choices() {
-                let text = self.group_name(&g);
+                let text = tr(&self.group_name(&g));
                 if ui.selectable_label(self.chart_group == g, text).clicked() {
                     self.chart_group = g;
                     self.chart_page = 0;
@@ -2056,12 +2070,12 @@ impl App {
         egui::TopBottomPanel::bottom("status").frame(theme::panel().inner_margin(egui::Margin::symmetric(12, 5))).show_separator_line(false).show(ctx, |ui| {
             ui.horizontal(|ui| {
                 if problems > 0 {
-                    ui.colored_label(PROBLEM, format!("⚠ {problems} problems (Shift+F4)"));
+                    ui.colored_label(PROBLEM, tr(&format!("⚠ {problems} problems (Shift+F4)")));
                 } else {
-                    ui.colored_label(theme::ACCENT, "✔ No overlaps");
+                    ui.colored_label(theme::ACCENT, tr("✔ No overlaps"));
                 }
                 ui.separator();
-                ui.label(&self.status);
+                ui.label(tr(&self.status));
             });
         });
     }
@@ -2249,7 +2263,7 @@ impl App {
                 let (a, b) = (to_screen(Pt::new(0.0, y)), to_screen(Pt::new(right, y)));
                 painter.extend(Shape::dashed_line(&[a, b], Stroke::new(3.0, Color32::from_rgb(230, 120, 40)), 10.0, 5.0));
                 let off = if y == 0.0 { Vec2::new(4.0, 3.0) } else { Vec2::new(4.0, -15.0) };
-                painter.text(a + off, Align2::LEFT_TOP, "FOLD", FontId::proportional(11.0), Color32::from_rgb(200, 90, 20));
+                painter.text(a + off, Align2::LEFT_TOP, tr("FOLD"), FontId::proportional(11.0), Color32::from_rgb(200, 90, 20));
             }
         }
         let edge = Stroke::new(1.5, Color32::from_white_alpha(170));
@@ -2272,7 +2286,7 @@ impl App {
         }
 
         if self.marker.pieces.is_empty() {
-            painter.text(rect.center(), Align2::CENTER_CENTER, "File > Import pieces to start a marker", FontId::proportional(18.0), Color32::from_black_alpha(120));
+            painter.text(rect.center(), Align2::CENTER_CENTER, tr("File > Import pieces to start a marker"), FontId::proportional(18.0), Color32::from_black_alpha(120));
         }
 
         let font = (11.0 * (sc / 0.3).sqrt()).clamp(0.0, 16.0);
@@ -2369,7 +2383,7 @@ impl App {
         .enumerate()
         {
             let r = Rect::from_min_size(bars_at + Vec2::new(44.0, k as f32 * 12.0), Vec2::new(130.0, 7.0));
-            painter.text(r.left_center() - Vec2::new(6.0, 0.0), Align2::RIGHT_CENTER, label, FontId::proportional(10.0), theme::TEXT_DIM);
+            painter.text(r.left_center() - Vec2::new(6.0, 0.0), Align2::RIGHT_CENTER, tr(label), FontId::proportional(10.0), theme::TEXT_DIM);
             painter.rect_filled(r, CornerRadius::same(3), Color32::from_white_alpha(30));
             painter.rect_filled(Rect::from_min_size(r.min, Vec2::new(r.width() * frac.clamp(0.0, 1.0), r.height())), CornerRadius::same(3), col);
         }
@@ -2390,7 +2404,7 @@ impl App {
             painter.rect(Rect::from_two_pos(a, b), CornerRadius::ZERO, theme::ACCENT.gamma_multiply(0.12), Stroke::new(1.0, theme::ACCENT), StrokeKind::Inside);
         }
         if self.zoom_mode {
-            painter.text(rect.left_top() + Vec2::new(10.0, 8.0), Align2::LEFT_TOP, "Zoom window: drag a rectangle (Esc cancels)", FontId::proportional(12.0), theme::ACCENT);
+            painter.text(rect.left_top() + Vec2::new(10.0, 8.0), Align2::LEFT_TOP, tr("Zoom window: drag a rectangle (Esc cancels)"), FontId::proportional(12.0), theme::ACCENT);
         }
 
         // Right click: piece menu on a piece, marker menu on empty space.
@@ -2399,57 +2413,57 @@ impl App {
                 Some(i) => {
                     ui.label(RichText::new(self.label(i)).strong());
                     ui.separator();
-                    if ui.button("Rotate 90°  Num 5").clicked() {
+                    if ui.button(tr("Rotate 90°  Num 5")).clicked() {
                         self.rotate90(i);
                         ui.close();
                     }
-                    if ui.button("Symmetry X  X").clicked() {
+                    if ui.button(tr("Symmetry X  X")).clicked() {
                         self.symmetry(i, false);
                         ui.close();
                     }
-                    if ui.button("Symmetry Y  Y").clicked() {
+                    if ui.button(tr("Symmetry Y  Y")).clicked() {
                         self.symmetry(i, true);
                         ui.close();
                     }
-                    if ui.button("Duplicate  .").clicked() {
+                    if ui.button(tr("Duplicate  .")).clicked() {
                         self.duplicate(i);
                         ui.close();
                     }
-                    if ui.button("Align on fabric centre  F8").clicked() {
+                    if ui.button(tr("Align on fabric centre  F8")).clicked() {
                         self.align_fabric(i);
                         ui.close();
                     }
-                    if ui.button("Reject to chart  Num 7").clicked() {
+                    if ui.button(tr("Reject to chart  Num 7")).clicked() {
                         self.reject(i);
                         ui.close();
                     }
-                    if ui.button("Piece information…  Shift+F5").clicked() {
+                    if ui.button(tr("Piece information…  Shift+F5")).clicked() {
                         self.win.info = true;
                         ui.close();
                     }
                 }
                 None => {
-                    if ui.button("Marker generalities…").clicked() {
+                    if ui.button(tr("Marker generalities…")).clicked() {
                         self.win.generalities = true;
                         ui.close();
                     }
-                    if ui.button("Automatic finishing  F9").clicked() {
+                    if ui.button(tr("Automatic finishing  F9")).clicked() {
                         self.start_job(Job::Finish);
                         ui.close();
                     }
-                    if ui.button("Add horizontal work bar here  H").clicked() {
+                    if ui.button(tr("Add horizontal work bar here  H")).clicked() {
                         if let Some(p) = self.pointer_world {
                             self.bars.push(Bar { horizontal: true, at: p.y });
                         }
                         ui.close();
                     }
-                    if ui.button("Add vertical work bar here  V").clicked() {
+                    if ui.button(tr("Add vertical work bar here  V")).clicked() {
                         if let Some(p) = self.pointer_world {
                             self.bars.push(Bar { horizontal: false, at: p.x });
                         }
                         ui.close();
                     }
-                    if ui.button("Full marker  Home").clicked() {
+                    if ui.button(tr("Full marker  Home")).clicked() {
                         self.show_whole_marker();
                         ui.close();
                     }
@@ -2647,7 +2661,7 @@ impl App {
 
     fn windows(&mut self, ctx: &egui::Context) {
         let mut open = self.win.help;
-        egui::Window::new("Keyboard and mouse").open(&mut open).collapsible(false).resizable(false).show(ctx, |ui| {
+        egui::Window::new(tr("Keyboard and mouse")).open(&mut open).collapsible(false).resizable(false).show(ctx, |ui| {
             egui::Grid::new("help").num_columns(2).striped(true).show(ui, |ui| {
                 for (k, v) in [
                     ("Click chart piece, click marker", "Take a piece and place it"),
@@ -2680,8 +2694,8 @@ impl App {
                     ("Ctrl+T · Ctrl+R · Ctrl+H", "Plot · print data · this help"),
                     ("Ctrl+Z · Ctrl+Y · Ctrl+X", "Undo · redo · quit"),
                 ] {
-                    ui.strong(k);
-                    ui.label(v);
+                    ui.strong(tr(k));
+                    ui.label(tr(v));
                     ui.end_row();
                 }
             });
@@ -2689,47 +2703,47 @@ impl App {
         self.win.help = open;
 
         let mut open = self.win.about;
-        egui::Window::new("About Domino-Marker Making").open(&mut open).collapsible(false).resizable(false).show(ctx, |ui| {
-            ui.heading("Domino-Marker Making");
-            ui.label(format!("Version {}", env!("CARGO_PKG_VERSION")));
-            ui.label(RichText::new("Created by @mrtnbdnt").color(theme::ACCENT));
-            ui.label("Open-source marker making for garment cutting rooms.");
-            ui.label("Reads DXF-AAMA pieces and AAMA markers; writes AAMA markers, DXF and HP-GL.");
+        egui::Window::new(tr("About Domino-Marker Making")).open(&mut open).collapsible(false).resizable(false).show(ctx, |ui| {
+            ui.heading(tr("Domino-Marker Making"));
+            ui.label(tr(&format!("Version {}", env!("CARGO_PKG_VERSION"))));
+            ui.label(RichText::new(tr("Created by @mrtnbdnt")).color(theme::ACCENT));
+            ui.label(tr("Open-source marker making for garment cutting rooms."));
+            ui.label(tr("Reads DXF-AAMA pieces and AAMA markers; writes AAMA markers, DXF and HP-GL."));
             self.updates.settings(ui);
         });
         self.win.about = open;
 
         let mut open = self.win.generalities;
-        egui::Window::new("Marker generalities").open(&mut open).collapsible(false).resizable(false).show(ctx, |ui| {
+        egui::Window::new(tr("Marker generalities")).open(&mut open).collapsible(false).resizable(false).show(ctx, |ui| {
             let before = (self.marker.fabric_width, self.marker.gap, self.marker.rotation, self.marker.allow_flip, self.marker.name.clone());
             egui::Grid::new("gen").num_columns(2).show(ui, |ui| {
-                ui.label("Marker name");
+                ui.label(tr("Marker name"));
                 ui.text_edit_singleline(&mut self.marker.name);
                 ui.end_row();
-                ui.label("Fabric width");
+                ui.label(tr("Fabric width"));
                 ui.add(egui::DragValue::new(&mut self.marker.fabric_width).range(100.0..=6000.0).suffix(" mm"));
                 ui.end_row();
-                ui.label("Gap between pieces");
+                ui.label(tr("Gap between pieces"));
                 ui.add(egui::DragValue::new(&mut self.marker.gap).range(0.0..=50.0).speed(0.1).suffix(" mm"));
                 ui.end_row();
-                ui.label("Rotation allowed");
-                egui::ComboBox::from_id_salt("gen_rot").selected_text(self.marker.rotation.label()).show_ui(ui, |ui| {
+                ui.label(tr("Rotation allowed"));
+                egui::ComboBox::from_id_salt("gen_rot").selected_text(tr(self.marker.rotation.label())).show_ui(ui, |ui| {
                     for r in [RotationRule::Fixed, RotationRule::Half, RotationRule::Quarter] {
-                        ui.selectable_value(&mut self.marker.rotation, r, r.label());
+                        ui.selectable_value(&mut self.marker.rotation, r, tr(r.label()));
                     }
                 });
                 ui.end_row();
-                ui.label("Symmetry (mirror) allowed");
-                ui.checkbox(&mut self.marker.allow_flip, "");
+                ui.label(tr("Symmetry (mirror) allowed"));
+                ui.checkbox(&mut self.marker.allow_flip, tr(""));
                 ui.end_row();
-                ui.label("Length");
-                ui.label(format!("{:.1} mm", self.marker.length()));
+                ui.label(tr("Length"));
+                ui.label(tr(&format!("{:.1} mm", self.marker.length())));
                 ui.end_row();
-                ui.label("Efficiency");
-                ui.label(format!("{:.2} %", self.marker.efficiency()));
+                ui.label(tr("Efficiency"));
+                ui.label(tr(&format!("{:.2} %", self.marker.efficiency())));
                 ui.end_row();
-                ui.label("Pieces placed");
-                ui.label(format!("{} of {}", self.marker.placed_count(), self.marker.instances.len()));
+                ui.label(tr("Pieces placed"));
+                ui.label(tr(&format!("{} of {}", self.marker.placed_count(), self.marker.instances.len())));
                 ui.end_row();
             });
             let after = (self.marker.fabric_width, self.marker.gap, self.marker.rotation, self.marker.allow_flip, self.marker.name.clone());
@@ -2740,38 +2754,38 @@ impl App {
         self.win.generalities = open;
 
         let mut open = self.win.prefs;
-        egui::Window::new("Preferences").open(&mut open).collapsible(false).resizable(false).show(ctx, |ui| {
+        egui::Window::new(tr("Preferences")).open(&mut open).collapsible(false).resizable(false).show(ctx, |ui| {
             egui::Grid::new("prefs").num_columns(2).show(ui, |ui| {
-                ui.label("Automatic placement precision");
-                egui::ComboBox::from_id_salt("res").selected_text(format!("{} mm", self.nest_opts.resolution)).show_ui(ui, |ui| {
+                ui.label(tr("Automatic placement precision"));
+                egui::ComboBox::from_id_salt("res").selected_text(tr(&format!("{} mm", self.nest_opts.resolution))).show_ui(ui, |ui| {
                     for r in [2.0, 3.0, 4.0, 6.0, 10.0] {
                         ui.selectable_value(&mut self.nest_opts.resolution, r, format!("{r} mm"));
                     }
                 });
                 ui.end_row();
-                ui.label("Placement order");
+                ui.label(tr("Placement order"));
                 egui::ComboBox::from_id_salt("order")
                     .selected_text(match self.nest_opts.order {
-                        Order::Area => "Largest first",
-                        Order::Length => "Longest first",
-                        Order::Width => "Widest first",
+                        Order::Area => tr("Largest first"),
+                        Order::Length => tr("Longest first"),
+                        Order::Width => tr("Widest first"),
                     })
                     .show_ui(ui, |ui| {
-                        ui.selectable_value(&mut self.nest_opts.order, Order::Area, "Largest first");
-                        ui.selectable_value(&mut self.nest_opts.order, Order::Length, "Longest first");
-                        ui.selectable_value(&mut self.nest_opts.order, Order::Width, "Widest first");
+                        ui.selectable_value(&mut self.nest_opts.order, Order::Area, tr("Largest first"));
+                        ui.selectable_value(&mut self.nest_opts.order, Order::Length, tr("Longest first"));
+                        ui.selectable_value(&mut self.nest_opts.order, Order::Width, tr("Widest first"));
                     });
                 ui.end_row();
-                ui.label("Optimizer time limit");
+                ui.label(tr("Optimizer time limit"));
                 ui.add(egui::DragValue::new(&mut self.prefs.optimize_secs).range(1..=300).suffix(" s"));
                 ui.end_row();
-                ui.label("Fine rotation step");
+                ui.label(tr("Fine rotation step"));
                 ui.add(egui::DragValue::new(&mut self.prefs.fine_step).range(0.05..=15.0).speed(0.05).suffix("°"));
                 ui.end_row();
-                ui.label("DXF units on import");
-                egui::ComboBox::from_id_salt("units").selected_text(self.import_units.label()).show_ui(ui, |ui| {
+                ui.label(tr("DXF units on import"));
+                egui::ComboBox::from_id_salt("units").selected_text(tr(self.import_units.label())).show_ui(ui, |ui| {
                     for u in [Units::Auto, Units::Mm, Units::Cm, Units::Inch] {
-                        ui.selectable_value(&mut self.import_units, u, u.label());
+                        ui.selectable_value(&mut self.import_units, u, tr(u.label()));
                     }
                 });
                 ui.end_row();
@@ -2786,14 +2800,14 @@ impl App {
         let mut open = self.win.overlaps;
         let problems = self.marker.problems();
         let rules = self.marker.rule_problems();
-        egui::Window::new("Overlap check").open(&mut open).collapsible(false).resizable(true).default_width(320.0).show(ctx, |ui| {
+        egui::Window::new(tr("Overlap check")).open(&mut open).collapsible(false).resizable(true).default_width(320.0).show(ctx, |ui| {
             let ruled: Vec<(usize, String)> = rules.iter().enumerate().filter_map(|(i, r)| r.clone().map(|r| (i, r))).collect();
             if !ruled.is_empty() {
-                ui.colored_label(theme::WARN, format!("{} pieces break a fold or motif rule:", ruled.len()));
+                ui.colored_label(theme::WARN, tr(&format!("{} pieces break a fold or motif rule:", ruled.len())));
                 for (i, why) in ruled {
                     ui.horizontal(|ui| {
-                        ui.label(format!("{} — {why}", self.label(i)));
-                        if ui.small_button("Select").clicked() {
+                        ui.label(tr(&format!("{} — {why}", self.label(i))));
+                        if ui.small_button(tr("Select")).clicked() {
                             self.selected = Some(i);
                             self.held = None;
                         }
@@ -2803,18 +2817,18 @@ impl App {
             }
             let bad: Vec<usize> = (0..problems.len()).filter(|&i| problems[i]).collect();
             if bad.is_empty() {
-                ui.colored_label(theme::ACCENT, "✔ No piece overlaps another or leaves the fabric.");
+                ui.colored_label(theme::ACCENT, tr("✔ No piece overlaps another or leaves the fabric."));
             } else {
-                ui.colored_label(PROBLEM, format!("{} pieces overlap or leave the fabric:", bad.len()));
+                ui.colored_label(PROBLEM, tr(&format!("{} pieces overlap or leave the fabric:", bad.len())));
                 egui::ScrollArea::vertical().max_height(300.0).show(ui, |ui| {
                     for i in bad {
                         ui.horizontal(|ui| {
                             ui.label(self.label(i));
-                            if ui.small_button("Select").clicked() {
+                            if ui.small_button(tr("Select")).clicked() {
                                 self.selected = Some(i);
                                 self.held = None;
                             }
-                            if ui.small_button("Reject").clicked() {
+                            if ui.small_button(tr("Reject")).clicked() {
                                 self.reject(i);
                             }
                         });
@@ -2826,7 +2840,7 @@ impl App {
 
         let mut open = self.win.info;
         if let Some(i) = self.target() {
-            egui::Window::new("Piece information").open(&mut open).collapsible(false).resizable(false).show(ctx, |ui| {
+            egui::Window::new(tr("Piece information")).open(&mut open).collapsible(false).resizable(false).show(ctx, |ui| {
                 let x = self.marker.instances[i].clone();
                 let d = &self.marker.pieces[x.def];
                 let bb = BBox::of(&self.marker.shape(i));
@@ -2843,8 +2857,9 @@ impl App {
                         ("Grain line", if d.grain.is_some() { "yes".into() } else { "none in file".into() }),
                         ("Position", x.pos.map(|p| format!("x {:.1} mm, y {:.1} mm", p.x, p.y)).unwrap_or("in the chart".into())),
                     ] {
-                        ui.strong(k);
-                        ui.label(v);
+                        ui.strong(tr(k));
+                        // Names of the user's own stay as they are.
+                        ui.label(if matches!(k, "Piece" | "Size") { v } else { tr(&v) });
                         ui.end_row();
                     }
                 });
@@ -2855,14 +2870,14 @@ impl App {
         self.win.info = open;
 
         let mut open = self.win.print;
-        egui::Window::new("Print data").open(&mut open).collapsible(false).resizable(true).default_width(420.0).show(ctx, |ui| {
-            let text = export::summary(&self.marker);
+        egui::Window::new(tr("Print data")).open(&mut open).collapsible(false).resizable(true).default_width(420.0).show(ctx, |ui| {
+            let text = tr_lines(&export::summary(&self.marker));
             ui.horizontal(|ui| {
-                if ui.button("Copy").clicked() {
+                if ui.button(tr("Copy")).clicked() {
                     ui.ctx().copy_text(text.clone());
                     self.status = "Marker data copied.".into();
                 }
-                if ui.button("Save as text…").clicked() {
+                if ui.button(tr("Save as text…")).clicked() {
                     self.export("txt");
                 }
             });
@@ -2874,7 +2889,7 @@ impl App {
     }
 
     fn open_plx_dialog(&mut self) {
-        if let Some(picked) = rfd::FileDialog::new().add_filter("Diamino order or marker", &["plx", "PLX"]).set_title("Open Diamino order or marker").pick_file() {
+        if let Some(picked) = rfd::FileDialog::new().add_filter(tr("Diamino order or marker"), &["plx", "PLX"]).set_title(tr("Open Diamino order or marker")).pick_file() {
             self.open_plx(&picked, true);
         }
     }
@@ -2917,7 +2932,7 @@ impl App {
                 let serious: Vec<&String> = im.warnings.iter().filter(|w| !w.ends_with("still in the chart")).collect();
                 if !serious.is_empty() {
                     let text: Vec<&str> = serious.iter().map(|s| s.as_str()).collect();
-                    rfd::MessageDialog::new().set_level(rfd::MessageLevel::Warning).set_title("Diamino marker opened with warnings").set_description(text.join("\n")).show();
+                    rfd::MessageDialog::new().set_level(rfd::MessageLevel::Warning).set_title(tr("Diamino marker opened with warnings")).set_description(tr_lines(&text.join("\n"))).show();
                 }
                 true
             }
@@ -2939,9 +2954,9 @@ impl App {
             Err(e) => return error_box("Not saved for Diamino", &e),
         };
         let mut dialog = rfd::FileDialog::new()
-            .add_filter("Diamino marker", &["PLX", "plx"])
+            .add_filter(tr("Diamino marker"), &["PLX", "plx"])
             .set_file_name(format!("{}.PLX", safe_name(&self.marker.name)))
-            .set_title("Save as Diamino marker (keep it in the folder Diamino reads the models from)");
+            .set_title(tr("Save as Diamino marker (keep it in the folder Diamino reads the models from)"));
         if !link.folder.is_empty() && Path::new(&link.folder).is_dir() {
             dialog = dialog.set_directory(&link.folder);
         }
@@ -2957,7 +2972,7 @@ impl App {
                     notes.join(" ")
                 );
                 if !notes.is_empty() {
-                    rfd::MessageDialog::new().set_level(rfd::MessageLevel::Warning).set_title("Saved for Diamino, with notes").set_description(notes.join("\n")).show();
+                    rfd::MessageDialog::new().set_level(rfd::MessageLevel::Warning).set_title(tr("Saved for Diamino, with notes")).set_description(tr_lines(&notes.join("\n"))).show();
                 }
             }
             Err(e) => error_box("Not saved for Diamino", &e.to_string()),
@@ -3008,9 +3023,9 @@ impl App {
                     return None;
                 }
                 rfd::FileDialog::new()
-                    .add_filter("DXF-AAMA", &["dxf", "DXF"])
+                    .add_filter(tr("DXF-AAMA"), &["dxf", "DXF"])
                     .set_directory(&dir)
-                    .set_title(format!("DXF-AAMA export of model {model} (Cancel to skip)"))
+                    .set_title(tr(&format!("DXF-AAMA export of model {model} (Cancel to skip)")))
                     .pick_file()
             });
             let Some(file) = file else {
@@ -3070,12 +3085,12 @@ impl App {
             notes.join("; ")
         );
         if ask && !notes.is_empty() {
-            rfd::MessageDialog::new().set_level(rfd::MessageLevel::Warning).set_title("Order opened with gaps").set_description(notes.join("\n")).show();
+            rfd::MessageDialog::new().set_level(rfd::MessageLevel::Warning).set_title(tr("Order opened with gaps")).set_description(tr_lines(&notes.join("\n"))).show();
         }
     }
 
     fn add_marker_dialog(&mut self) {
-        let Some(path) = rfd::FileDialog::new().add_filter("Markers (.dfm, AAMA .dxf)", &["dfm", "dxf", "DXF"]).set_title("Add marker at the end").pick_file() else { return };
+        let Some(path) = rfd::FileDialog::new().add_filter(tr("Markers (.dfm, AAMA .dxf)"), &["dfm", "dxf", "DXF"]).set_title(tr("Add marker at the end")).pick_file() else { return };
         let other = if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("dxf")) {
             std::fs::read(&path)
                 .map_err(|e| e.to_string())
@@ -3101,25 +3116,25 @@ impl App {
         self.setup_window(ctx);
         // Slicing.
         let mut open = self.dlg.slicing;
-        egui::Window::new("Slicing").open(&mut open).collapsible(false).resizable(false).show(ctx, |ui| {
+        egui::Window::new(tr("Slicing")).open(&mut open).collapsible(false).resizable(false).show(ctx, |ui| {
             ui.horizontal(|ui| {
-                ui.selectable_value(&mut self.dlg.slice_vertical, true, "Vertical (across the length)");
-                ui.selectable_value(&mut self.dlg.slice_vertical, false, "Horizontal");
+                ui.selectable_value(&mut self.dlg.slice_vertical, true, tr("Vertical (across the length)"));
+                ui.selectable_value(&mut self.dlg.slice_vertical, false, tr("Horizontal"));
             });
             egui::Grid::new("slice").num_columns(2).show(ui, |ui| {
-                ui.label(if self.dlg.slice_vertical { "Line at x" } else { "Line at y" });
+                ui.label(tr(if self.dlg.slice_vertical { "Line at x" } else { "Line at y" }));
                 ui.add(egui::DragValue::new(&mut self.dlg.slice_at).speed(1.0).suffix(" mm"));
                 ui.end_row();
-                ui.label("Gap (negative closes)");
+                ui.label(tr("Gap (negative closes)"));
                 ui.add(egui::DragValue::new(&mut self.dlg.slice_amount).speed(1.0).suffix(" mm"));
                 ui.end_row();
             });
             if let Some(b) = self.bars.iter().rev().find(|b| b.horizontal != self.dlg.slice_vertical) {
-                if ui.small_button(format!("Use the last work bar ({:.1} mm)", b.at)).clicked() {
+                if ui.small_button(tr(&format!("Use the last work bar ({:.1} mm)", b.at))).clicked() {
                     self.dlg.slice_at = b.at;
                 }
             }
-            if ui.button("Apply").clicked() {
+            if ui.button(tr("Apply")).clicked() {
                 self.checkpoint();
                 let n = self.marker.insert_gap(self.dlg.slice_at, self.dlg.slice_amount, self.dlg.slice_vertical);
                 self.status = format!("Slicing: {n} pieces moved by {:.1} mm.", self.dlg.slice_amount);
@@ -3130,21 +3145,21 @@ impl App {
         // Cut piece.
         let mut open = self.dlg.cut;
         if let Some(i) = self.target().filter(|_| open) {
-            egui::Window::new("Cut piece").open(&mut open).collapsible(false).resizable(false).show(ctx, |ui| {
+            egui::Window::new(tr("Cut piece")).open(&mut open).collapsible(false).resizable(false).show(ctx, |ui| {
                 ui.label(RichText::new(self.label(i)).strong());
                 ui.horizontal(|ui| {
-                    ui.selectable_value(&mut self.dlg.cut_across, true, "Across the grain");
-                    ui.selectable_value(&mut self.dlg.cut_across, false, "Along the grain");
+                    ui.selectable_value(&mut self.dlg.cut_across, true, tr("Across the grain"));
+                    ui.selectable_value(&mut self.dlg.cut_across, false, tr("Along the grain"));
                 });
                 egui::Grid::new("cut").num_columns(2).show(ui, |ui| {
-                    ui.label("Cut position");
+                    ui.label(tr("Cut position"));
                     ui.add(egui::Slider::new(&mut self.dlg.cut_at_pct, 5.0..=95.0).suffix(" %"));
                     ui.end_row();
-                    ui.label("Seam allowance added each side");
+                    ui.label(tr("Seam allowance added each side"));
                     ui.add(egui::DragValue::new(&mut self.dlg.cut_seam).range(0.0..=50.0).speed(0.5).suffix(" mm"));
                     ui.end_row();
                 });
-                if ui.button("Cut").clicked() {
+                if ui.button(tr("Cut")).clicked() {
                     let d = self.marker.instances[i].def;
                     let b = BBox::of(&self.marker.pieces[d].outline);
                     let at = if self.dlg.cut_across { b.width() } else { b.height() } * self.dlg.cut_at_pct / 100.0;
@@ -3169,26 +3184,26 @@ impl App {
         // Fuse block.
         let mut open = self.dlg.fuse;
         if let Some(i) = self.target().filter(|_| open) {
-            egui::Window::new("Fuse block").open(&mut open).collapsible(false).resizable(false).show(ctx, |ui| {
+            egui::Window::new(tr("Fuse block")).open(&mut open).collapsible(false).resizable(false).show(ctx, |ui| {
                 ui.label(RichText::new(self.label(i)).strong());
                 ui.horizontal(|ui| {
-                    ui.selectable_value(&mut self.dlg.fuse_shape, BlockShape::Rectangle, "Rectangle");
-                    ui.selectable_value(&mut self.dlg.fuse_shape, BlockShape::Convex, "Convex");
-                    ui.selectable_value(&mut self.dlg.fuse_shape, BlockShape::Adjusted, "Adjusted");
+                    ui.selectable_value(&mut self.dlg.fuse_shape, BlockShape::Rectangle, tr("Rectangle"));
+                    ui.selectable_value(&mut self.dlg.fuse_shape, BlockShape::Convex, tr("Convex"));
+                    ui.selectable_value(&mut self.dlg.fuse_shape, BlockShape::Adjusted, tr("Adjusted"));
                 });
                 egui::Grid::new("fuse").num_columns(2).show(ui, |ui| {
-                    ui.label("Margin around the piece");
+                    ui.label(tr("Margin around the piece"));
                     ui.add(egui::DragValue::new(&mut self.dlg.fuse_margin).range(0.0..=100.0).speed(0.5).suffix(" mm"));
                     ui.end_row();
-                    ui.label("Shrinkage along the grain");
+                    ui.label(tr("Shrinkage along the grain"));
                     ui.add(egui::DragValue::new(&mut self.dlg.fuse_shrink_x).range(-10.0..=20.0).speed(0.1).suffix(" %"));
                     ui.end_row();
-                    ui.label("Shrinkage across the grain");
+                    ui.label(tr("Shrinkage across the grain"));
                     ui.add(egui::DragValue::new(&mut self.dlg.fuse_shrink_y).range(-10.0..=20.0).speed(0.1).suffix(" %"));
                     ui.end_row();
                 });
-                ui.checkbox(&mut self.dlg.fuse_replace, "Replace the piece by its block in this marker");
-                if ui.button("Make block").clicked() {
+                ui.checkbox(&mut self.dlg.fuse_replace, tr("Replace the piece by its block in this marker"));
+                if ui.button(tr("Make block")).clicked() {
                     let d = self.marker.instances[i].def;
                     let before = self.marker.clone();
                     let r = self.marker.fuse_block(d, self.dlg.fuse_shape, self.dlg.fuse_margin, self.dlg.fuse_shrink_x, self.dlg.fuse_shrink_y, self.dlg.fuse_replace);
@@ -3212,9 +3227,9 @@ impl App {
         // Analogies.
         let mut open = self.dlg.analogy;
         let mut run: Option<bool> = None; // Some(true) = size, Some(false) = width
-        egui::Window::new("Analogies").open(&mut open).collapsible(false).resizable(false).show(ctx, |ui| {
-            ui.strong("Size analogy");
-            ui.label("Every piece in one size is replaced by the same piece in another size, in the same place.");
+        egui::Window::new(tr("Analogies")).open(&mut open).collapsible(false).resizable(false).show(ctx, |ui| {
+            ui.strong(tr("Size analogy"));
+            ui.label(tr("Every piece in one size is replaced by the same piece in another size, in the same place."));
             let sizes = self.marker.sizes();
             ui.horizontal(|ui| {
                 egui::ComboBox::from_id_salt("an_from").selected_text(self.dlg.analogy_from.clone()).show_ui(ui, |ui| {
@@ -3222,26 +3237,26 @@ impl App {
                         ui.selectable_value(&mut self.dlg.analogy_from, s.clone(), s);
                     }
                 });
-                ui.label("to");
+                ui.label(tr("to"));
                 egui::ComboBox::from_id_salt("an_to").selected_text(self.dlg.analogy_to.clone()).show_ui(ui, |ui| {
                     for s in &sizes {
                         ui.selectable_value(&mut self.dlg.analogy_to, s.clone(), s);
                     }
                 });
-                if ui.button("Apply").clicked() {
+                if ui.button(tr("Apply")).clicked() {
                     run = Some(true);
                 }
             });
             ui.separator();
-            ui.strong("Fabric analogy");
-            ui.label("The same marker on a fabric of another width.");
+            ui.strong(tr("Fabric analogy"));
+            ui.label(tr("The same marker on a fabric of another width."));
             ui.horizontal(|ui| {
                 ui.add(egui::DragValue::new(&mut self.dlg.analogy_width).range(100.0..=6000.0).suffix(" mm"));
-                if ui.button("Apply").clicked() {
+                if ui.button(tr("Apply")).clicked() {
                     run = Some(false);
                 }
             });
-            ui.label(RichText::new("Pieces that no longer fit go back to the chart and are placed again automatically.").small().color(theme::TEXT_DIM));
+            ui.label(RichText::new(tr("Pieces that no longer fit go back to the chart and are placed again automatically.")).small().color(theme::TEXT_DIM));
         });
         self.dlg.analogy = open;
         if let Some(size) = run {
@@ -3269,27 +3284,27 @@ impl App {
         // Motif repeat.
         let mut open = self.dlg.motif;
         let mut apply = false;
-        egui::Window::new("Stripe / check repeat").open(&mut open).collapsible(false).resizable(false).show(ctx, |ui| {
-            ui.label("Pieces with a motif point (Motif tools menu) are placed so that point sits on the repeat.");
+        egui::Window::new(tr("Stripe / check repeat")).open(&mut open).collapsible(false).resizable(false).show(ctx, |ui| {
+            ui.label(tr("Pieces with a motif point (Motif tools menu) are placed so that point sits on the repeat."));
             let e = &mut self.dlg.motif_edit;
             egui::Grid::new("motif").num_columns(2).show(ui, |ui| {
-                ui.label("Repeat along the length (0 = none)");
+                ui.label(tr("Repeat along the length (0 for none)"));
                 ui.add(egui::DragValue::new(&mut e.repeat_x).range(0.0..=2000.0).speed(0.5).suffix(" mm"));
                 ui.end_row();
-                ui.label("Repeat across the width (0 = none)");
+                ui.label(tr("Repeat across the width (0 for none)"));
                 ui.add(egui::DragValue::new(&mut e.repeat_y).range(0.0..=2000.0).speed(0.5).suffix(" mm"));
                 ui.end_row();
-                ui.label("First stripe at x / y");
+                ui.label(tr("First stripe at x / y"));
                 ui.horizontal(|ui| {
                     ui.add(egui::DragValue::new(&mut e.origin.x).speed(0.5).suffix(" mm"));
                     ui.add(egui::DragValue::new(&mut e.origin.y).speed(0.5).suffix(" mm"));
                 });
                 ui.end_row();
-                ui.label("Tolerance");
+                ui.label(tr("Tolerance"));
                 ui.add(egui::DragValue::new(&mut e.tolerance).range(0.0..=20.0).speed(0.1).suffix(" mm"));
                 ui.end_row();
             });
-            if ui.button("Apply").clicked() {
+            if ui.button(tr("Apply")).clicked() {
                 apply = true;
             }
         });
@@ -3303,38 +3318,38 @@ impl App {
         // Background image.
         let mut open = self.dlg.background;
         let mut apply = None;
-        egui::Window::new("Background image").open(&mut open).collapsible(false).resizable(false).show(ctx, |ui| {
+        egui::Window::new(tr("Background image")).open(&mut open).collapsible(false).resizable(false).show(ctx, |ui| {
             let b = &mut self.dlg.bg_edit;
             ui.horizontal(|ui| {
-                ui.add(egui::TextEdit::singleline(&mut b.path).desired_width(260.0).hint_text("PNG, JPG or BMP of the fabric"));
-                if ui.button("Browse…").clicked() {
-                    if let Some(p) = rfd::FileDialog::new().add_filter("Images", &["png", "jpg", "jpeg", "bmp"]).pick_file() {
+                ui.add(egui::TextEdit::singleline(&mut b.path).desired_width(260.0).hint_text(tr("PNG, JPG or BMP of the fabric")));
+                if ui.button(tr("Browse…")).clicked() {
+                    if let Some(p) = rfd::FileDialog::new().add_filter(tr("Images"), &["png", "jpg", "jpeg", "bmp"]).pick_file() {
                         b.path = p.display().to_string();
                     }
                 }
             });
             egui::Grid::new("bg").num_columns(2).show(ui, |ui| {
-                ui.label("One repeat of the image is");
+                ui.label(tr("One repeat of the image is"));
                 ui.horizontal(|ui| {
-                    ui.add(egui::DragValue::new(&mut b.tile_w).range(1.0..=5000.0).suffix(" mm long"));
-                    ui.add(egui::DragValue::new(&mut b.tile_h).range(1.0..=5000.0).suffix(" mm wide"));
+                    ui.add(egui::DragValue::new(&mut b.tile_w).range(1.0..=5000.0).suffix(tr(" mm long")));
+                    ui.add(egui::DragValue::new(&mut b.tile_h).range(1.0..=5000.0).suffix(tr(" mm wide")));
                 });
                 ui.end_row();
-                ui.label("Start at x / y");
+                ui.label(tr("Start at x / y"));
                 ui.horizontal(|ui| {
                     ui.add(egui::DragValue::new(&mut b.origin.x).speed(0.5).suffix(" mm"));
                     ui.add(egui::DragValue::new(&mut b.origin.y).speed(0.5).suffix(" mm"));
                 });
                 ui.end_row();
-                ui.label("Strength");
+                ui.label(tr("Strength"));
                 ui.add(egui::Slider::new(&mut b.opacity, 0.1..=1.0));
                 ui.end_row();
             });
             ui.horizontal(|ui| {
-                if ui.button("Show").clicked() {
+                if ui.button(tr("Show")).clicked() {
                     apply = Some(true);
                 }
-                if ui.button("Remove").clicked() {
+                if ui.button(tr("Remove")).clicked() {
                     apply = Some(false);
                 }
             });
@@ -3361,9 +3376,9 @@ impl App {
         let mut pick = None;
         let mut remove = None;
         let plies = self.marker.fabric.plies();
-        egui::Window::new("Additions / deletions").open(&mut open).resizable(true).default_width(640.0).show(ctx, |ui| {
+        egui::Window::new(tr("Additions / deletions")).open(&mut open).resizable(true).default_width(640.0).show(ctx, |ui| {
             if self.marker.pieces.is_empty() {
-                ui.label("No pieces yet. Use File > Import pieces.");
+                ui.label(tr("No pieces yet. Use File > Import pieces."));
                 return;
             }
             egui::ScrollArea::vertical().max_height(420.0).show(ui, |ui| {
@@ -3384,9 +3399,9 @@ impl App {
                         ui.label(&p.size);
                         let q = ui.add(egui::DragValue::new(&mut p.quantity).range(0..=999));
                         let g = ui.add(egui::DragValue::new(&mut p.per_garment).range(1..=99));
-                        let pr = ui.checkbox(&mut p.pairs, "").on_hover_text("Every second copy is mirrored (left/right on a face-up spread)");
-                        let f = ui.checkbox(&mut p.on_fold, "").on_hover_text("Half piece cut on the fold: on folded or tubular fabric it must touch the fold");
-                        let gr = ui.add(egui::TextEdit::singleline(&mut p.group).desired_width(60.0)).on_hover_text("Chart group name");
+                        let pr = ui.checkbox(&mut p.pairs, tr("")).on_hover_text(tr("Every second copy is mirrored (left/right on a face-up spread)"));
+                        let f = ui.checkbox(&mut p.on_fold, tr("")).on_hover_text(tr("Half piece cut on the fold: on folded or tubular fabric it must touch the fold"));
+                        let gr = ui.add(egui::TextEdit::singleline(&mut p.group).desired_width(60.0)).on_hover_text(tr("Chart group name"));
                         ui.label(if p.motif_point.is_some() { "✔" } else { "" });
                         let total = p.quantity;
                         if q.changed() || pr.changed() || g.changed() || f.changed() || gr.changed() {
@@ -3401,10 +3416,10 @@ impl App {
                             ui.colored_label(theme::WARN, txt);
                         }
                         ui.horizontal(|ui| {
-                            if ui.small_button("Take").on_hover_text("Take the next copy to place by hand").clicked() {
+                            if ui.small_button(tr("Take")).on_hover_text(tr("Take the next copy to place by hand")).clicked() {
                                 pick = Some(d);
                             }
-                            if ui.small_button("✖").on_hover_text("Delete this piece from the marker").clicked() {
+                            if ui.small_button(tr("✖")).on_hover_text(tr("Delete this piece from the marker")).clicked() {
                                 remove = Some(d);
                             }
                         });
@@ -3441,16 +3456,16 @@ impl App {
             return;
         }
         let mut choice = None;
-        egui::Window::new("Unsaved changes").collapsible(false).resizable(false).anchor(Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
-            ui.label("This marker has changes that are not saved.");
+        egui::Window::new(tr("Unsaved changes")).collapsible(false).resizable(false).anchor(Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
+            ui.label(tr("This marker has changes that are not saved."));
             ui.horizontal(|ui| {
-                if ui.button("Save").clicked() {
+                if ui.button(tr("Save")).clicked() {
                     choice = Some(1);
                 }
-                if ui.button("Don't save").clicked() {
+                if ui.button(tr("Don't save")).clicked() {
                     choice = Some(2);
                 }
-                if ui.button("Cancel").clicked() {
+                if ui.button(tr("Cancel")).clicked() {
                     choice = Some(0);
                 }
             });
@@ -3557,6 +3572,7 @@ fn outline_shapes(p: &[Pos2], stroke: Stroke) -> Vec<Shape> {
 }
 
 fn tag(ui: &mut egui::Ui, text: &str, boxed: bool) {
+    let text = &tr(text);
     let (rect, _) = ui.allocate_exact_size(Vec2::new(54.0, 22.0), Sense::hover());
     let p = ui.painter();
     if boxed {
@@ -3568,7 +3584,7 @@ fn tag(ui: &mut egui::Ui, text: &str, boxed: bool) {
 }
 
 fn unit(ui: &mut egui::Ui, text: &str) {
-    ui.label(RichText::new(text).size(12.0).color(theme::TEXT_DIM));
+    ui.label(RichText::new(tr(text)).size(12.0).color(theme::TEXT_DIM));
 }
 
 /// A piece-line field: shows the value, or a faint hint of what goes there when empty.
@@ -3581,7 +3597,7 @@ fn piece_field(ui: &mut egui::Ui, size: Vec2, value: &str, hint: &str) {
 
 /// A centred caption in the function column.
 fn caption(ui: &mut egui::Ui, text: &str) {
-    ui.vertical_centered(|ui| ui.label(RichText::new(text).size(11.5).color(theme::TEXT_DIM)));
+    ui.vertical_centered(|ui| ui.label(RichText::new(tr(text)).size(11.5).color(theme::TEXT_DIM)));
 }
 
 /// A read-only value box in the glass style (the data zone's fields and the spinner values).
@@ -3611,7 +3627,7 @@ fn spinner(ui: &mut egui::Ui, w: f32, text: &str, tip_prev: &str, tip_next: &str
             if tool_button(ui, arrow, Glyph::Left, tip_prev, true, false) {
                 step = -1;
             }
-            let mid = value_box(ui, Vec2::new(w - 2.0 * arrow.x - 8.0, h), text, Align2::CENTER_CENTER, Sense::click()).on_hover_text(tip_value);
+            let mid = value_box(ui, Vec2::new(w - 2.0 * arrow.x - 8.0, h), text, Align2::CENTER_CENTER, Sense::click()).on_hover_text(tr(tip_value));
             if tool_button(ui, arrow, Glyph::Right, tip_next, true, false) {
                 step = 1;
             }
@@ -3664,7 +3680,7 @@ fn tool_button(ui: &mut egui::Ui, size: Vec2, g: Glyph, tip: &str, enabled: bool
         icon.multiply_opacity(0.45);
     }
     glyph::paint(&icon, rect.shrink(rect.width().min(rect.height()) * 0.07), g);
-    let resp = resp.on_hover_text(tip);
+    let resp = resp.on_hover_text(tr(tip));
     enabled && resp.clicked()
 }
 
@@ -3678,7 +3694,7 @@ fn safe_name(s: &str) -> String {
 }
 
 fn error_box(title: &str, msg: &str) {
-    rfd::MessageDialog::new().set_level(rfd::MessageLevel::Error).set_title(title).set_description(msg).show();
+    rfd::MessageDialog::new().set_level(rfd::MessageLevel::Error).set_title(tr(title)).set_description(tr_lines(&tr(msg))).show();
 }
 
 #[cfg(test)]
