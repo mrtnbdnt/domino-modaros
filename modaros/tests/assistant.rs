@@ -42,7 +42,7 @@ fn a_line_that_almost_closes_is_found() {
 
 fn piece(side: f64) -> Option<PieceLine> {
     let p = [(0., 0.), (side, 0.), (side, 50.), (0., 50.)].map(|(x, y)| Pt::new(x, y));
-    Some(PieceLine { sides: (0..4).map(|i| vec![p[i], p[(i + 1) % 4]]).collect(), cut: vec![] })
+    Some(PieceLine { sides: (0..4).map(|i| vec![p[i], p[(i + 1) % 4]]).collect(), ..Default::default() })
 }
 
 #[test]
@@ -82,4 +82,32 @@ fn it_forgets_sides_that_are_gone() {
     p.delete_sheet(a);
     h.refresh(&Arc::new(p));
     assert!(h.first.is_none());
+}
+
+#[test]
+fn sides_of_two_pieces_that_match_are_partners_and_odd_notches_are_told() {
+    let mut p = Pattern::new("t");
+    let (a, b) = (p.add_sheet("front"), p.add_sheet("back"));
+    // 200 x 50 and 200 x 90: only the long sides are alike.
+    for (s, h) in [(a, 50.), (b, 90.)] {
+        let q = [(0., 0.), (200., 0.), (200., h), (0., h)].map(|(x, y)| Pt::new(x, y));
+        p.sheet_mut(s).unwrap().piece = Some(PieceLine { sides: (0..4).map(|i| vec![q[i], q[(i + 1) % 4]]).collect(), ..Default::default() });
+    }
+    assert_eq!(partners(&p).len(), 1);
+    assert!(look_at_partners(&p, None).is_empty());
+    for (s, x) in [(a, 50.), (b, 50.), (b, 90.)] {
+        p.add_object(s, Shape::Notch { at: Pt::new(x, 0.), angle: 0., depth: 5. });
+    }
+    let l = look_at_partners(&p, None);
+    assert!(l.len() == 1 && l[0].text.ends_with("1 and 2 notches"), "{l:?}");
+}
+
+#[test]
+fn facts_follow_the_current_piece() {
+    let mut p = Pattern::new("t");
+    let a = p.add_sheet("a");
+    assert!(facts(&p, a).is_none());
+    p.sheet_mut(a).unwrap().piece = piece(100.);
+    let f = facts(&p, a).unwrap();
+    assert_eq!((f.width, f.height, f.around, f.seam), (100., 50., 300., None));
 }

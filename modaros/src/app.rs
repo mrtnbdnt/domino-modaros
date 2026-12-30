@@ -1,6 +1,7 @@
 //! What the program knows and does. The window parts in `ui` only show it and call `run`.
 
 use crate::assistant::{self, Assistant};
+use crate::lang::{self, tr, Lang};
 use crate::catalog::{is_ready, Catalog, Command, Entry, Shortcut};
 use crate::draw::Spot;
 use crate::edit::Picked;
@@ -45,7 +46,7 @@ impl Ask for Boxes {
         let r = rfd::MessageDialog::new()
             .set_title("Modaros")
             .set_level(rfd::MessageLevel::Warning)
-            .set_description(format!("Save the changes to {name}?"))
+            .set_description(tr(&format!("Save the changes to {}?", tr(name))))
             .set_buttons(rfd::MessageButtons::YesNoCancel)
             .show();
         match r {
@@ -55,10 +56,10 @@ impl Ask for Boxes {
         }
     }
     fn yes_no(&mut self, text: &str) -> bool {
-        rfd::MessageDialog::new().set_title("Modaros").set_description(text).set_buttons(rfd::MessageButtons::YesNo).show() == rfd::MessageDialogResult::Yes
+        rfd::MessageDialog::new().set_title("Modaros").set_description(tr(text)).set_buttons(rfd::MessageButtons::YesNo).show() == rfd::MessageDialogResult::Yes
     }
     fn recover(&mut self, text: &str) -> Answer {
-        let text = format!("{text}\n\nYes: open it.\nNo: delete it.\nCancel: decide later.");
+        let text = tr(&format!("{text}\n\nYes: open it.\nNo: delete it.\nCancel: decide later."));
         match rfd::MessageDialog::new().set_title("Modaros").set_level(rfd::MessageLevel::Warning).set_description(text).set_buttons(rfd::MessageButtons::YesNoCancel).show() {
             rfd::MessageDialogResult::Yes => Answer::Save,
             rfd::MessageDialogResult::No => Answer::Discard,
@@ -67,20 +68,20 @@ impl Ask for Boxes {
     }
     fn open_path(&mut self) -> Option<PathBuf> {
         rfd::FileDialog::new()
-            .add_filter("Pattern files", &["mdro", "mdl", "dxf"])
-            .add_filter("Modaros pattern", &["mdro"])
-            .add_filter("Modaris model", &["mdl"])
+            .add_filter(tr("Pattern files"), &["mdro", "mdl", "dxf"])
+            .add_filter(tr("Modaros pattern"), &["mdro"])
+            .add_filter(tr("Modaris model"), &["mdl"])
             .add_filter("DXF", &["dxf"])
-            .add_filter("All files", &["*"])
+            .add_filter(tr("All files"), &["*"])
             .pick_file()
     }
     fn save_path(&mut self, name: &str, mdl: bool) -> Option<PathBuf> {
-        let d = rfd::FileDialog::new().add_filter("Modaros pattern", &["mdro"]);
-        let d = if mdl { d.add_filter("Modaris model, as a new file", &["mdl"]) } else { d };
+        let d = rfd::FileDialog::new().add_filter(tr("Modaros pattern"), &["mdro"]);
+        let d = if mdl { d.add_filter(tr("Modaris model, as a new file"), &["mdl"]) } else { d };
         d.set_file_name(format!("{name}.mdro")).save_file()
     }
     fn tell(&mut self, text: &str) {
-        rfd::MessageDialog::new().set_title("Modaros").set_level(rfd::MessageLevel::Warning).set_description(text).show();
+        rfd::MessageDialog::new().set_title("Modaros").set_level(rfd::MessageLevel::Warning).set_description(tr(text)).show();
     }
 }
 
@@ -491,6 +492,8 @@ fn action(id: &str) -> Option<Act> {
         "hide_status_bar" => |a| a.bars.state ^= true,
         "help_bar_on_top_of_window" => |a| a.bars.help_on_top ^= true,
         "status_bar_on_top_of_window" => |a| a.bars.state_on_top ^= true,
+        "language_english" => |a| a.speak(Lang::English),
+        "language_bahasa" => |a| a.speak(Lang::Bahasa),
         "version" => |a| a.about = true,
         "enlarge" => |a| a.view.zoom_at(a.desk, a.desk.center(), 2.0),
         "reduce" => |a| a.view.zoom_at(a.desk, a.desk.center(), 0.5),
@@ -550,7 +553,7 @@ impl App {
             about: false,
             curve: Vec::new(),
             mdl_offered: mdl_file::OFFERED,
-            updates: updater::Updater::new("modaros.exe"),
+            updates: updater::Updater::new("modaros.exe").in_words(tr),
             assistant: Assistant::default(),
             seam: None,
             rename: None,
@@ -648,6 +651,8 @@ impl App {
             "display_layers_colors" => self.show.layer_colors,
             "automatic_save" => self.autosave,
             "show_hide_detached_menus" => self.torn_shown,
+            "language_english" => lang::now() == Lang::English,
+            "language_bahasa" => lang::now() == Lang::Bahasa,
             "icon_text" => self.names_not_icons,
             "hide_help_bar" => !self.bars.help,
             "hide_status_bar" => !self.bars.state,
@@ -1080,6 +1085,14 @@ impl App {
                 };
             }
             _ => {}
+        }
+    }
+
+    /// Changes the language on the screen and keeps the choice.
+    fn speak(&mut self, l: Lang) {
+        lang::set(l);
+        if let Err(e) = lang::keep() {
+            self.help = format!("The language could not be kept for next time: {e}");
         }
     }
 

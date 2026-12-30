@@ -4,6 +4,7 @@ use super::{button, describe, Chosen, FONT};
 use crate::app::{App, Tool};
 use crate::catalog::{Command, Entry, Panel};
 use crate::glyph;
+use crate::lang::tr;
 use crate::layout::{cells, page_color, page_name, row_height, tool_rows, Zones, HEADING_H, PAGE_BUTTON_H};
 use crate::theme;
 use eframe::egui::{self, pos2, scroll_area::ScrollBarVisibility, vec2, Align2, Color32, FontId, Rect, Sense, Ui};
@@ -74,7 +75,7 @@ fn pictures(app: &mut App, ui: &mut Ui) -> Chosen {
             glyph::paint(ui.painter(), r.shrink2(vec2(4.0, 8.0)).translate(vec2(-6.0, -2.0)), &k.id);
             ui.painter().text(r.right_bottom() - vec2(5.0, 2.0), Align2::RIGHT_BOTTOM, page_name(page), FONT, page_color(page));
             if resp.hovered() {
-                let names: Vec<String> = app.catalog.page(page).into_iter().map(|p| p.label).filter(|l| !l.is_empty()).collect();
+                let names: Vec<String> = app.catalog.page(page).into_iter().map(|p| tr(&p.label)).filter(|l| !l.is_empty()).collect();
                 app.help = format!("{}   ({})", names.join(", "), page_name(page));
             }
             if resp.clicked() {
@@ -109,7 +110,7 @@ fn tools(app: &mut App, ui: &mut Ui, page: u8, height: f32) -> Chosen {
             let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), HEADING_H), Sense::hover());
             let b = Rect::from_center_size(pos2(r.left() + 11.0, r.center().y), vec2(11.0, 11.0));
             ui.painter().rect(b, 3.0, Color32::from_white_alpha(110), egui::Stroke::new(1.0, INK.gamma_multiply(0.6)), egui::StrokeKind::Inside);
-            ui.painter().text(pos2(r.left() + 21.0, r.center().y), Align2::LEFT_CENTER, &p.label, FONT, INK);
+            ui.painter().text(pos2(r.left() + 21.0, r.center().y), Align2::LEFT_CENTER, tr(&p.label), FONT, INK);
         }
         for row in rows(p) {
             let (line, _) = ui.allocate_exact_size(vec2(ui.available_width(), h), Sense::hover());
@@ -125,7 +126,9 @@ fn tools(app: &mut App, ui: &mut Ui, page: u8, height: f32) -> Chosen {
                 let paint = ui.painter_at(r);
                 if app.names_not_icons || !glyph::paint(&paint, r.shrink2(vec2(2.0, 1.5)), &k.id) {
                     let size = if row.len() > 1 { 10.0 } else { 12.0 };
-                    paint.text(r.left_center() + vec2(5.0, 0.0), Align2::LEFT_CENTER, &k.label, FontId::proportional(size), INK);
+                    let name = tr(&k.label);
+                    let font = super::fitting(ui, &name, size, r.width() - 10.0 - 6.5 * k.shown.chars().count() as f32);
+                    paint.text(r.left_center() + vec2(5.0, 0.0), Align2::LEFT_CENTER, name, font, INK);
                 }
                 paint.text(r.right_bottom() - vec2(3.0, 1.0), Align2::RIGHT_BOTTOM, &k.shown, FontId::proportional(12.0), INK);
                 if resp.clicked() {

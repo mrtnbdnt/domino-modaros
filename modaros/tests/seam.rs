@@ -108,3 +108,30 @@ fn setting_one_line_leaves_the_line_that_shared_its_width() {
     assert!(p.set_seam(id, Pt::new(100., 25.), 1., (9000., 0.)).is_err());
     assert!(p.set_seam(id, Pt::new(50., 25.), 1., (10., 10.)).is_err(), "no line there");
 }
+
+/// Modaris keeps one width for a line and its mirrored copies.
+#[test]
+fn a_mirrored_copy_gets_the_same_width() {
+    use modaros::store::Store;
+    let mut m = square();
+    let g = m.rec("Geom", &[("Mod", I(1))]);
+    let p = [(0., 0.), (50., 0.), (50., 40.), (0., 60.)].map(|(x, y)| m.pt(g, x, y));
+    let w = m.rec("VCout", &[("d", F(10.)), ("f", F(10.))]);
+    let sc = m.rec("Sc", &[("Lieu", L(&[p[1], p[2]])), ("car", N(&[1, 1]))]);
+    let line = m.rec("Crb", &[("Geom", I(g)), ("Sc", I(sc)), ("VCout", I(w)), ("m", S("base"))]);
+    let v = m.rec("Vect", &[("Crb", I(0)), ("Geom", I(g)), ("Lieu", I(p[0])), ("c", I(p[3])), ("a", F(0.))]);
+    let t = m.rec("Transpo", &[("f", I(v)), ("from", I(0)), ("to", I(0))]);
+    let c = m.rec("CrTr", &[("Crb", I(line)), ("Transpo", I(t))]);
+    m.rec("Crb", &[("CrTr", I(c)), ("Geom", I(g)), ("VCout", I(w)), ("m", S("base"))]);
+    // Another line has the same record without being a copy.
+    let sc = m.rec("Sc", &[("Lieu", L(&[p[2], p[3]])), ("car", N(&[1, 1]))]);
+    m.rec("Crb", &[("Geom", I(g)), ("Sc", I(sc)), ("VCout", I(w)), ("m", S("base"))]);
+    let mut q = import::read(m.b, "m").unwrap();
+    let id = q.sheets.iter().find(|s| s.from == Some(g as i64)).unwrap().id;
+    q.set_seam(id, Pt::new(50., 20.), 1., (25., 25.)).unwrap();
+    let s = Store::parse(&q.source.as_ref().unwrap().bytes).unwrap();
+    let crb = |f: &str| s.of_kind("Crb").into_iter().filter(|&k| s.int(k, "Geom") == s.now(g as i64).unwrap() && s.int(k, f) > 0).map(|k| s.int(k, "VCout")).collect::<Vec<_>>();
+    let (own, copy) = (crb("Sc"), crb("CrTr"));
+    assert_eq!(copy, [own[0]], "one record for both");
+    assert_eq!((s.float(own[0], "d"), s.float(own[1], "d")), (Some(25.), Some(10.)));
+}

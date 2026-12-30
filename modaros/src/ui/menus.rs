@@ -3,6 +3,7 @@
 use super::{describe, Chosen, FONT};
 use crate::app::App;
 use crate::catalog::{is_ready, Entry};
+use crate::lang::tr;
 use crate::layout::{cells, Zones, GUIDED, MENU};
 use crate::theme;
 use eframe::egui::{self, containers::menu::MenuButton, vec2, Button, Color32, RichText, Ui, UiBuilder};
@@ -19,7 +20,7 @@ pub fn show(app: &mut App, ui: &mut Ui, z: &Zones) -> Chosen {
                 ui.set_width(270.0);
                 let most = ui.ctx().content_rect().height() - 90.0;
                 let strip = ui.add(Button::new(RichText::new("- - - - - - - - - - - - -").color(theme::TEXT_DIM).size(9.0)).frame(false).min_size(vec2(ui.available_width(), 8.0)));
-                if strip.on_hover_text("Keep this menu open in its own window").clicked() {
+                if strip.on_hover_text(tr("Keep this menu open in its own window")).clicked() {
                     if !app.torn.contains(&n) {
                         app.torn.push(n);
                     }
@@ -31,7 +32,8 @@ pub fn show(app: &mut App, ui: &mut Ui, z: &Zones) -> Chosen {
                 });
             });
         });
-        let (text, font, color) = if label == "Online Help" { ("?", egui::FontId::proportional(17.0), theme::RED) } else { (label.as_str(), FONT, theme::TEXT) };
+        let label_shown = tr(&label);
+        let (text, font, color) = if label == "Online Help" { ("?", egui::FontId::proportional(17.0), theme::RED) } else { (label_shown.as_str(), super::fitting(ui, &label_shown, 13.0, r.width() - 6.0), theme::TEXT) };
         ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, text, font, color);
     }
     chosen
@@ -60,7 +62,7 @@ fn entries(app: &mut App, ui: &mut Ui, items: &[Entry]) -> Chosen {
                 ui.separator();
             }
             Entry::Submenu { label, items } => {
-                ui.menu_button(RichText::new(label).font(FONT), |ui| {
+                ui.menu_button(RichText::new(tr(label)).font(FONT), |ui| {
                     ui.set_width(200.0);
                     chosen = entries(app, ui, items).or(chosen.take());
                 });
@@ -69,7 +71,7 @@ fn entries(app: &mut App, ui: &mut Ui, items: &[Entry]) -> Chosen {
                 let ready = is_ready(&k.id);
                 let mark = if app.is_on(&k.id) == Some(true) { "✔ " } else { "" };
                 let color = if ready { theme::TEXT } else { theme::TEXT_DIM.gamma_multiply(0.7) };
-                let b = Button::new(RichText::new(format!("{mark}{}", k.label)).font(FONT).color(color))
+                let b = Button::new(RichText::new(format!("{mark}{}", tr(&k.label))).font(FONT).color(color))
                     .wrap_mode(egui::TextWrapMode::Extend)
                     .shortcut_text(RichText::new(&k.shown).font(FONT).color(color))
                     .min_size(vec2(ui.available_width(), 0.0));
@@ -83,7 +85,7 @@ fn entries(app: &mut App, ui: &mut Ui, items: &[Entry]) -> Chosen {
                 }
             }
             Entry::Title(t) => {
-                ui.label(RichText::new(t).font(FONT).color(theme::TEXT_DIM));
+                ui.label(RichText::new(tr(t)).font(FONT).color(theme::TEXT_DIM));
             }
             Entry::Panel(_) => {}
         }
@@ -114,7 +116,7 @@ pub fn torn_off(app: &mut App, ctx: &egui::Context) -> Chosen {
     let mut chosen = None;
     for n in app.torn.clone() {
         let mut open = true;
-        egui::Window::new(title(app, n)).id(egui::Id::new(("torn", n))).open(&mut open).resizable(false).collapsible(false).default_pos([80.0 + 30.0 * n as f32, 140.0]).show(ctx, |ui| {
+        egui::Window::new(tr(&title(app, n))).id(egui::Id::new(("torn", n))).open(&mut open).resizable(false).collapsible(false).default_pos([80.0 + 30.0 * n as f32, 140.0]).show(ctx, |ui| {
             ui.set_width(270.0);
             egui::ScrollArea::vertical().max_height(ctx.content_rect().height() - 220.0).show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 1.0;

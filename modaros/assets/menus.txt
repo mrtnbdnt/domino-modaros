@@ -338,6 +338,10 @@ menu Config.
   status_bar_on_top_of_window | Status Bar on top of Window
   pst_auto | .pst auto
   ---
+  > Language / Bahasa
+    language_english | English
+    language_bahasa | Bahasa Indonesia
+  <
   preferences | Preferences...
   ---
   configure | Configure | Alt+F4

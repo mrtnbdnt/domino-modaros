@@ -172,19 +172,39 @@ fn widths(s: &Store, holder: i64) -> Option<(f64, f64)> {
     (w > 0).then(|| (s.float(w, "d").unwrap_or(0.0), s.float(w, "f").unwrap_or(0.0)))
 }
 
-/// Gives a line its own widths. Widths that other lines share stay as they are for those.
+/// A line and its mirrored or moved copies, the original first. Modaris keeps one width for all of them.
+fn family(s: &Store, line: i64) -> Vec<i64> {
+    let original = |k: i64| Some(s.int(k, "CrTr")).filter(|&t| t > 0).map(|t| s.int(t, "Crb")).filter(|&o| o > 0);
+    let mut first = line;
+    // Records only point back, so this ends.
+    while let Some(o) = original(first).filter(|&o| o < first) {
+        first = o;
+    }
+    let mut all = vec![first];
+    for k in s.of_kind("Crb") {
+        if original(k).is_some_and(|o| all.contains(&o)) && !all.contains(&k) {
+            all.push(k);
+        }
+    }
+    all
+}
+
+/// Gives a line and its copies their own widths. Widths that other lines share stay as they are for those.
 fn set_widths(s: &mut Store, line: i64, wide: (f64, f64)) -> Result<(), String> {
-    if !s.has(line, "VCout") {
+    let all = family(s, line);
+    if all.iter().any(|&k| !s.has(k, "VCout")) {
         return Err("This kind of line cannot have a seam allowance".into());
     }
-    let mut line = line;
+    let line = all[0];
     let mut w = s.int(line, "VCout");
-    if w <= 0 || s.users(w).iter().filter(|u| s.kind(u.0) != "NId").count() > 1 {
+    let alone = w > 0 && s.users(w).iter().all(|u| all.contains(&u.0)) && all.iter().all(|&k| s.int(k, "VCout") == w);
+    if !alone {
         let like = s.of_kind("VCout").into_iter().filter(|&k| k < line).next_back().ok_or("This model has no seam allowance that a new one can be made like. Set one in Modaris first")?;
-        let was = s.was(line);
+        // The new record goes in front of the original line, so all of these move up by one.
         w = s.add_like(like, line)?;
-        line = s.now(was).ok_or("The line is gone")?;
-        s.set_int(line, "VCout", w)?;
+        for k in all {
+            s.set_int(k + 1, "VCout", w)?;
+        }
     }
     s.set_float(w, "d", wide.0)?;
     s.set_float(w, "f", wide.1)

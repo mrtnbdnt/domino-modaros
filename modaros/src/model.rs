@@ -53,6 +53,10 @@ pub struct PieceLine {
     pub sides: Vec<Vec<Pt>>,
     /// The outline with the seam allowance, one part for each side. Empty without any allowance.
     pub cut: Vec<Vec<Pt>>,
+    /// Width of the allowance at the start and end of each side.
+    pub seams: Vec<(f64, f64)>,
+    /// It has pleats, whose cloth is not in the cut line.
+    pub pleats: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

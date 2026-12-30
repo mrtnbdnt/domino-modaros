@@ -68,6 +68,7 @@ const READY: &[&str] = &[
     // Parameters
     "automatic_save", "unit_mm", "unit_1_10_mm", "unit_cm", "unit_1_10_inch", "unit_1_16_inch", "unit_1_32_inch", "unit_inch_fraction",
     // Config., Help
+    "language_english", "language_bahasa",
     "show_hide_detached_menus", "icon_text", "hide_help_bar", "hide_status_bar", "help_bar_on_top_of_window", "status_bar_on_top_of_window", "version",
     // F1, F2
     "straight", "semi_circular", "notches_notch",

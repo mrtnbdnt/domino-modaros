@@ -173,13 +173,16 @@ pub fn look(p: &Pattern) -> Vec<Advice> {
         }
     }
     let has_seams = p.sheets.iter().any(|s| s.piece.as_ref().is_some_and(|q| !q.cut.is_empty()));
-    let (mut no_grain, mut no_seam) = (Vec::new(), Vec::new());
+    let (mut no_grain, mut no_seam, mut pleated) = (Vec::new(), Vec::new(), Vec::new());
     for s in &p.sheets {
         let grain = s.objects.iter().any(|o| matches!(o.shape, Shape::Grain { .. }));
         let name = &s.name;
         if let Some(piece) = &s.piece {
             if !grain {
                 no_grain.push(s);
+            }
+            if piece.pleats {
+                pleated.push(s);
             }
             if has_seams && piece.cut.is_empty() {
                 no_seam.push(s);
@@ -207,6 +210,7 @@ pub fn look(p: &Pattern) -> Vec<Advice> {
     for (l, one, more) in [
         (no_grain, "has no grain line, so a marker cannot tell how to lay it on the fabric", "have no grain line, so a marker cannot tell how to lay them on the fabric"),
         (no_seam, "has no seam allowance, but other pieces do", "have no seam allowance, but other pieces do"),
+        (pleated, "has pleats: its real cut line is larger, because the cloth of the pleats is not added here", "have pleats: their real cut lines are larger, because the cloth of the pleats is not added here"),
     ] {
         if !l.is_empty() {
             let text = if l.len() == 1 { format!("{} {one}", l[0].name) } else { format!("{} pieces {more}: {}", l.len(), list(&l)) };
@@ -287,12 +291,120 @@ pub fn look_at_sizes(p: &Pattern, z: &Sizes) -> Vec<Advice> {
     out
 }
 
+/// A piece in a few numbers.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Facts {
+    pub name: String,
+    pub width: f64,
+    pub height: f64,
+    pub around: f64,
+    pub notches: usize,
+    /// Narrowest and widest seam allowance.
+    pub seam: Option<(f64, f64)>,
+    pub sizes: Vec<String>,
+}
+
+pub fn facts(p: &Pattern, sheet: Id) -> Option<Facts> {
+    let s = p.sheet(sheet)?;
+    let q = s.piece.as_ref()?;
+    let b = crate::geom::BBox::of(&q.sides.concat());
+    let w: Vec<f64> = q.seams.iter().flat_map(|w| [w.0, w.1]).collect();
+    let sizes = p.source.as_ref().filter(|_| p.is_model()).and_then(|m| grade::axes(&m.bytes, s.from).into_iter().next());
+    Some(Facts {
+        name: s.name.clone(),
+        width: b.width(),
+        height: b.height(),
+        around: q.sides.iter().map(|l| length(l)).sum(),
+        notches: s.objects.iter().filter(|o| matches!(o.shape, Shape::Notch { .. })).count(),
+        seam: (!q.cut.is_empty()).then(|| (w.iter().copied().fold(f64::MAX, f64::min), w.iter().copied().fold(f64::MIN, f64::max))),
+        sizes: sizes.map_or_else(Vec::new, |a| a.sizes.into_iter().map(|z| z.name).collect()),
+    })
+}
+
+/// Shorter sides than this, in mm, look alike by chance.
+const TELLING: f64 = 80.0;
+
+/// Two sides of different pieces that are as long and as bent as each other, and like no side of another piece, are most
+/// likely sewn together.
+pub fn partners(p: &Pattern) -> Vec<[Side; 2]> {
+    let mut all: Vec<(Side, f64, f64)> = Vec::new();
+    let mut around: HashMap<Id, f64> = HashMap::new();
+    for s in &p.sheets {
+        let Some(q) = &s.piece else { continue };
+        around.insert(s.id, q.sides.iter().map(|l| length(l)).sum());
+        for (n, l) in q.sides.iter().enumerate() {
+            let long = length(l);
+            if long >= TELLING {
+                all.push((Side { sheet: s.id, what: What::Side(n) }, long, l[0].dist(l[l.len() - 1])));
+            }
+        }
+    }
+    let alike = |a: &(Side, f64, f64), b: &(Side, f64, f64)| {
+        // A lining or fusing copies its piece side by side; those are not sewn along one side only.
+        let copy = (around[&a.0.sheet] - around[&b.0.sheet]).abs() < 2.0;
+        a.0.sheet != b.0.sheet && !copy && (a.1 - b.1).abs() <= FITS && (a.2 - b.2).abs() <= 0.01 * a.1
+    };
+    // Left and right of one piece may both fit, as shoulders do; another piece may not.
+    let only = |a: &(Side, f64, f64)| {
+        let l: Vec<_> = all.iter().filter(|b| alike(a, b)).collect();
+        l.first().filter(|f| l.iter().all(|b| b.0.sheet == f.0.sheet)).map(|f| **f)
+    };
+    let mut out = Vec::new();
+    for a in &all {
+        if let Some(b) = only(a).filter(|b| only(b).is_some_and(|c| c.0.sheet == a.0.sheet)) {
+            // Once for each two pieces and length.
+            let known = |q: &[Side; 2]| {
+                let same = |s: Side, t: &(Side, f64, f64)| s.sheet == t.0.sheet && all.iter().any(|x| x.0 == s && (x.1 - t.1).abs() <= 2.0 * FITS);
+                (same(q[0], a) && same(q[1], &b)) || (same(q[0], &b) && same(q[1], a))
+            };
+            if !out.iter().any(known) {
+                out.push([a.0, b.0]);
+            }
+        }
+    }
+    out
+}
+
+/// Sides that are further apart than this in some size, in mm, were alike by chance.
+const CHANCE: f64 = 8.0;
+
+/// What does not go together along sides that are probably sewn to each other.
+pub fn look_at_partners(p: &Pattern, z: Option<&Sizes>) -> Vec<Advice> {
+    let mut out = Vec::new();
+    for pair in partners(p) {
+        let of = |s: Side| {
+            let q = p.sheet(s.sheet)?;
+            let l = shape_of(q, s.what)?;
+            let marks = q.objects.iter().filter(|o| matches!(&o.shape, Shape::Notch { at, .. } if off(*at, &l) < 0.5)).count();
+            Some((q.name.as_str(), l[l.len() / 2], marks))
+        };
+        let (Some(a), Some(b)) = (of(pair[0]), of(pair[1])) else { continue };
+        let at = vec![(pair[0].sheet, Some(a.1)), (pair[1].sheet, Some(b.1))];
+        let worst = z.and_then(|z| compare(p, pair, Some(z))).and_then(|f| f.worst().cloned());
+        let by = worst.as_ref().map_or(0.0, |w| (w.a - w.b).abs());
+        if by > CHANCE {
+            continue;
+        }
+        if let Some(w) = worst.filter(|_| by > 2.0 * FITS) {
+            let text = format!("{} and {} have two sides that seem to belong together, but in size {} they are {by:.1} mm apart. Check their grading", a.0, b.0, w.size);
+            out.push(Advice { kind: Kind::Problem, text, at: at.clone() });
+        }
+        if a.2 != b.2 && a.2.min(b.2) > 0 {
+            let text = format!("{} and {} have two sides that seem to belong together, but with {} and {} notches", a.0, b.0, a.2, b.2);
+            out.push(Advice { kind: Kind::Look, text, at });
+        }
+    }
+    out
+}
+
 /// What the assistant shows and what it is working on.
 #[derive(Default)]
 pub struct Assistant {
     pub open: bool,
     seen: Option<Arc<Pattern>>,
     pub advice: Vec<Advice>,
+    /// The piece on the current sheet.
+    pub facts: Option<Facts>,
     pub sizes: Option<Arc<Sizes>>,
     work: Option<mpsc::Receiver<Sizes>>,
     /// The place that was last asked for, to be marked on the desk.
@@ -338,8 +450,12 @@ impl Assistant {
         self.advice = look(now);
         if let Some(z) = &self.sizes {
             self.advice.extend(look_at_sizes(now, z));
-            self.advice.sort_by_key(|a| a.kind);
         }
+        self.advice.extend(look_at_partners(now, self.sizes.as_deref()));
+        // The sheet that is being worked on comes first.
+        let on_view = |a: &Advice| now.current.is_some_and(|c| a.at.iter().any(|q| q.0 == c));
+        self.advice.sort_by_key(|a| (a.kind, !on_view(a)));
+        self.facts = now.current.and_then(|c| facts(now, c));
         if let Some(f) = &self.fit {
             self.fit = compare(now, f.sides, self.sizes.as_deref());
         }

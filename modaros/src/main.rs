@@ -5,7 +5,7 @@ mod icon;
 
 use eframe::egui::{IconData, ViewportBuilder};
 use modaros::app::{App, Boxes};
-use modaros::{file, theme};
+use modaros::{file, lang, theme};
 
 fn main() -> eframe::Result {
     // A model can be given on the command line, as "Open with" does.
@@ -24,6 +24,7 @@ fn main() -> eframe::Result {
         options,
         Box::new(|cc| {
             theme::apply(&cc.egui_ctx);
+            lang::load();
             // Ctrl with + and - belongs to the program, not to the size of its letters.
             cc.egui_ctx.options_mut(|o| o.zoom_with_keyboard = false);
             let mut app = App::new(Box::new(Boxes), file::recovery_dir());

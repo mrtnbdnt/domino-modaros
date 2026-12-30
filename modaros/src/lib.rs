@@ -10,6 +10,7 @@ pub mod file;
 pub mod geom;
 pub mod glyph;
 pub mod import;
+pub mod lang;
 pub mod layout;
 pub mod mdl;
 pub mod mdl_file;

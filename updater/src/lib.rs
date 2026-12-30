@@ -151,12 +151,19 @@ pub struct Updater {
     state: State,
     said: Option<Receiver<Said>>,
     automatic: bool,
+    /// Puts its texts in the language of the program.
+    words: fn(&str) -> String,
 }
 
 impl Updater {
     /// Does nothing until it is asked to.
     pub fn new(exe: &'static str) -> Self {
-        Updater { exe, state: State::Quiet, said: None, automatic: off_file().is_none_or(|f| !f.exists()) }
+        Updater { exe, state: State::Quiet, said: None, automatic: off_file().is_none_or(|f| !f.exists()), words: str::to_string }
+    }
+
+    /// Sends every text through `words` before it is shown.
+    pub fn in_words(self, words: fn(&str) -> String) -> Self {
+        Updater { words, ..self }
     }
 
     /// Looks for a new version at the start of the program, unless the user turned that off.
@@ -216,59 +223,60 @@ impl Updater {
     /// Shows what there is to say. Call it every frame.
     pub fn show(&mut self, ctx: &egui::Context) {
         self.hear();
+        let words = self.words;
         if matches!(self.state, State::Quiet | State::Looking { asked: false }) {
             return;
         }
         enum Do { Nothing, Hide, Load(Offer), Page, Close }
         let mut act = Do::Nothing;
-        let area = egui::Window::new("Update").collapsible(false).resizable(false).anchor(egui::Align2::RIGHT_BOTTOM, [-16.0, -16.0]);
+        let area = egui::Window::new(words("Update")).collapsible(false).resizable(false).anchor(egui::Align2::RIGHT_BOTTOM, [-16.0, -16.0]);
         area.show(ctx, |ui| match &self.state {
             State::Quiet => {}
             State::Looking { .. } => {
-                ui.label("Looking for a new version...");
+                ui.label(words("Looking for a new version..."));
             }
             State::Latest => {
-                ui.label(format!("You have the newest version ({}).", current()));
-                if ui.button("Close").clicked() {
+                ui.label(words(&format!("You have the newest version ({}).", current())));
+                if ui.button(words("Close")).clicked() {
                     act = Do::Hide;
                 }
             }
             State::Offered(o) => {
-                ui.label(format!("Version {} of Domino and Modaros is ready. You have {}.", o.version, current()));
+                ui.label(words(&format!("Version {} of Domino and Modaros is ready. You have {}.", o.version, current())));
                 ui.horizontal(|ui| {
                     if is_installed() {
-                        if ui.button("Update").clicked() {
+                        if ui.button(words("Update")).clicked() {
                             act = Do::Load(o.clone());
                         }
-                    } else if ui.button("Open the download page").clicked() {
+                    } else if ui.button(words("Open the download page")).clicked() {
                         act = Do::Page;
                     }
-                    if ui.button("Later").clicked() {
+                    if ui.button(words("Later")).clicked() {
                         act = Do::Hide;
                     }
                 });
             }
             State::Loading(o, f) => {
-                ui.label(format!("Downloading version {}. You can go on working.", o.version));
+                ui.label(words(&format!("Downloading version {}. You can go on working.", o.version)));
                 ui.add(egui::ProgressBar::new(*f).desired_width(280.0).show_percentage());
-                if ui.button("Cancel").clicked() {
+                if ui.button(words("Cancel")).clicked() {
                     act = Do::Hide;
                 }
             }
             State::Ready(o, _) => {
-                ui.label(format!("Version {} is downloaded. It is installed when you close the program.\nYou are asked to save your work first.", o.version));
+                ui.label(words(&format!("Version {} is downloaded. It is installed when you close the program.\nYou are asked to save your work first.", o.version)));
                 ui.horizontal(|ui| {
-                    if ui.button("Close and update now").clicked() {
+                    if ui.button(words("Close and update now")).clicked() {
                         act = Do::Close;
                     }
-                    if ui.button("Not now").clicked() {
+                    if ui.button(words("Not now")).clicked() {
                         act = Do::Hide;
                     }
                 });
             }
             State::Failed(e) => {
-                ui.label(format!("The update did not work: {e}.\nNothing was changed."));
-                if ui.button("Close").clicked() {
+                ui.label(words(&format!("The update did not work: {e}.\nNothing was changed.")));
+                if ui.button(words("Close")).clicked() {
                     act = Do::Hide;
                 }
             }
@@ -291,8 +299,9 @@ impl Updater {
 
     /// The part of the About window about updates.
     pub fn settings(&mut self, ui: &mut egui::Ui) {
-        ui.label(format!("Release {}", current()));
-        if ui.checkbox(&mut self.automatic, "Look for updates when the program starts").changed() {
+        let words = self.words;
+        ui.label(words(&format!("Release {}", current())));
+        if ui.checkbox(&mut self.automatic, words("Look for updates when the program starts")).changed() {
             let done = off_file().ok_or_else(|| std::io::Error::other("no folder")).and_then(|f| {
                 if self.automatic {
                     return std::fs::remove_file(f);
@@ -306,7 +315,7 @@ impl Updater {
             }
         }
         let busy = matches!(self.state, State::Looking { .. } | State::Loading(..) | State::Ready(..));
-        if ui.add_enabled(!busy, egui::Button::new("Look for updates now")).clicked() {
+        if ui.add_enabled(!busy, egui::Button::new(words("Look for updates now"))).clicked() {
             self.look(ui.ctx(), true);
         }
     }

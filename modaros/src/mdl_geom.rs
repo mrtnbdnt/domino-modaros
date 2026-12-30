@@ -671,7 +671,6 @@ impl<'a> Resolver<'a> {
             let s = sides[k];
             curves.push(self.curve(if s.int("f") > 0 { s.int("f") } else { s.int("d") })?);
         }
-        let seams = order.iter().map(|&k| self.seam(sides[k])).collect();
         let kinds = order.iter().map(|&k| self.corner(sides[k])).collect();
         let n = order.len();
         let (mut corners, mut moved, mut gap) = (Vec::new(), 0.0f64, 0.0f64);
@@ -701,14 +700,21 @@ impl<'a> Resolver<'a> {
         if parts.iter().map(|p| p.len() - 1).sum::<usize>() < 3 {
             return Err("the outline has fewer than 3 points".into());
         }
+        let seams = (0..n).map(|i| self.seam(sides[order[i]], &curves[i], corners[i], corners[(i + 1) % n])).collect();
         Ok(Outline { sides: parts, seams, corners: kinds, moved, gap })
     }
 
     /// Width of the seam allowance along a side. The side can have one of its own; otherwise its line has it.
-    fn seam(&self, side: &Obj) -> (f64, f64) {
-        let line = self.m.obj(side.int("f")).map_or(0, |c| c.int("VCout"));
+    /// The widths of a line belong to its two ends, and a side can be a part of it or run the other way.
+    fn seam(&self, side: &Obj, line: &Curve, from: Pt, to: Pt) -> (f64, f64) {
         let width = |w: i64| self.m.obj(w).map_or((0.0, 0.0), |w| (w.float("d").unwrap_or(0.0), w.float("f").unwrap_or(0.0)));
-        let w = width(if side.int("VCout") > 0 { side.int("VCout") } else { line });
+        let w = if side.int("VCout") > 0 {
+            width(side.int("VCout"))
+        } else {
+            let (d, f) = width(self.m.obj(side.int("f")).map_or(0, |c| c.int("VCout")));
+            let at = |p: Pt| if d == f { d } else { d + (f - d) * line.locate(p).0 / line.len().max(1e-9) };
+            (at(from), at(to))
+        };
         // How much narrower the allowance is on this piece, as for fusing.
         let less = width(side.int("Vther"));
         (w.0 - less.0, w.1 - less.1)

@@ -4,6 +4,7 @@ use super::{button, describe, Chosen, FONT};
 use crate::app::{App, Tool};
 use crate::catalog::is_ready;
 use crate::glyph;
+use crate::lang::tr;
 use crate::layout::{cells, Zones, STATE};
 use crate::theme;
 use eframe::egui::{self, pos2, vec2, Align2, Color32, FontId, Rect, Sense, Ui};
@@ -32,7 +33,7 @@ pub fn show(app: &mut App, ui: &mut Ui, z: &Zones) -> Chosen {
     let p = ui.painter().clone();
     theme::glass(&p, z.logo, Color32::from_white_alpha(22), 8);
     glyph::paint(&p, z.logo.shrink(3.0), "logo");
-    p.text(z.mode.center() + vec2(0.0, -1.0), Align2::CENTER_CENTER, "EXPERT", FontId::proportional(14.0), theme::RED);
+    p.text(z.mode.center() + vec2(0.0, -1.0), Align2::CENTER_CENTER, tr("EXPERT"), FontId::proportional(14.0), theme::RED);
 
     // What is under the cursor: object, sheet, size, position.
     let under = super::desk::under_cursor(app, ui);
@@ -40,7 +41,7 @@ pub fn show(app: &mut App, ui: &mut Ui, z: &Zones) -> Chosen {
     for (n, r) in z.fields.iter().enumerate() {
         theme::glass(&p, *r, if n == 0 { theme::FIELD } else { Color32::from_white_alpha(38) }, 3);
         let text = if n == 0 { &first } else { &under[n] };
-        ui.painter_at(*r).text(r.left_center() + vec2(5.0, 0.0), Align2::LEFT_CENTER, text, FONT, theme::TEXT);
+        ui.painter_at(*r).text(r.left_center() + vec2(5.0, 0.0), Align2::LEFT_CENTER, tr(text), FONT, theme::TEXT);
     }
     theme::glass(&p, z.info, theme::FIELD, 3);
 
@@ -91,7 +92,7 @@ pub fn show(app: &mut App, ui: &mut Ui, z: &Zones) -> Chosen {
         } else {
             ""
         };
-        ui.painter_at(z.help).text(z.help.left_center() + vec2(5.0, 0.0), Align2::LEFT_CENTER, text, FONT, theme::TEXT);
+        ui.painter_at(z.help).text(z.help.left_center() + vec2(5.0, 0.0), Align2::LEFT_CENTER, tr(text), FONT, theme::TEXT);
     }
     chosen
 }
@@ -149,7 +150,7 @@ fn scroll_bars(app: &mut App, ui: &mut Ui, z: &Zones) {
 
 /// Rename, version, and the list of things an opened file held that are not shown.
 pub fn windows(app: &mut App, ctx: &egui::Context) {
-    let small = |t: &str| egui::Window::new(t.to_string()).collapsible(false).resizable(false).anchor(Align2::CENTER_CENTER, [0.0, 0.0]);
+    let small = |t: &str| egui::Window::new(tr(t)).collapsible(false).resizable(false).anchor(Align2::CENTER_CENTER, [0.0, 0.0]);
     let (enter, esc) = ctx.input(|i| (i.key_pressed(egui::Key::Enter), i.key_pressed(egui::Key::Escape)));
     if let Some(r) = &mut app.rename {
         let (mut ok, mut no) = (enter, esc);
@@ -159,8 +160,8 @@ pub fn windows(app: &mut App, ctx: &egui::Context) {
                 t.request_focus();
             }
             ui.horizontal(|ui| {
-                ok |= ui.button("OK").clicked();
-                no |= ui.button("Cancel").clicked();
+                ok |= ui.button(tr("OK")).clicked();
+                no |= ui.button(tr("Cancel")).clicked();
             });
         });
         if no {
@@ -172,15 +173,15 @@ pub fn windows(app: &mut App, ctx: &egui::Context) {
     sizes(app, ctx);
     if app.tool == Tool::Reshape && app.picked.is_some() && app.drag.is_none() {
         let (mut ok, unit) = (false, app.unit.name());
-        egui::Window::new("Move point").collapsible(false).resizable(false).anchor(Align2::LEFT_TOP, app.desk.left_top().to_vec2() + egui::vec2(8.0, 8.0)).show(ctx, |ui| {
+        egui::Window::new(tr("Move point")).collapsible(false).resizable(false).anchor(Align2::LEFT_TOP, app.desk.left_top().to_vec2() + egui::vec2(8.0, 8.0)).show(ctx, |ui| {
             ui.horizontal(|ui| {
                 for (n, name) in ["X", "Y"].into_iter().enumerate() {
-                    ui.label(name);
+                    ui.label(tr(name));
                     let t = ui.add(egui::TextEdit::singleline(&mut app.by[n]).desired_width(60.0));
                     ok |= t.lost_focus() && enter;
                 }
                 ui.label(unit);
-                ok |= ui.button("Move").clicked();
+                ok |= ui.button(tr("Move")).clicked();
             });
         });
         if ok {
@@ -189,15 +190,15 @@ pub fn windows(app: &mut App, ctx: &egui::Context) {
     }
     if let Some(mut s) = app.seam.take() {
         let (mut ok, unit) = (false, app.unit.name());
-        egui::Window::new("Line Seam").collapsible(false).resizable(false).anchor(Align2::LEFT_TOP, app.desk.left_top().to_vec2() + egui::vec2(8.0, 8.0)).show(ctx, |ui| {
+        egui::Window::new(tr("Line Seam")).collapsible(false).resizable(false).anchor(Align2::LEFT_TOP, app.desk.left_top().to_vec2() + egui::vec2(8.0, 8.0)).show(ctx, |ui| {
             ui.horizontal(|ui| {
                 for (n, name) in ["Start", "End"].into_iter().enumerate() {
-                    ui.label(name);
+                    ui.label(tr(name));
                     let t = ui.add(egui::TextEdit::singleline(&mut s.wide[n]).desired_width(60.0));
                     ok |= t.lost_focus() && enter;
                 }
                 ui.label(unit);
-                ok |= ui.button("Apply").clicked();
+                ok |= ui.button(tr("Apply")).clicked();
             });
         });
         app.seam = Some(s);
@@ -209,23 +210,23 @@ pub fn windows(app: &mut App, ctx: &egui::Context) {
         let mut close = enter || esc;
         small("Version").show(ctx, |ui| {
             ui.label(concat!("Modaros ", env!("CARGO_PKG_VERSION")));
-            ui.label("Garment pattern making.");
+            ui.label(tr("Garment pattern making."));
             app.updates.settings(ui);
-            close |= ui.button("Close").clicked();
+            close |= ui.button(tr("Close")).clicked();
         });
         app.about = !close;
     }
     if !app.notes.is_empty() {
         let mut close = enter || esc;
         small("Not everything in this file is shown").show(ctx, |ui| {
-            ui.label("The original file is kept inside the model.");
+            ui.label(tr("The original file is kept inside the model."));
             egui::ScrollArea::vertical().max_height(300.0).show(ui, |ui| {
                 ui.set_width(520.0);
                 for n in &app.notes {
-                    ui.label(format!("• {n}"));
+                    ui.label(format!("• {}", tr(n)));
                 }
             });
-            close |= ui.button("Close").clicked();
+            close |= ui.button(tr("Close")).clicked();
         });
         if close {
             app.notes.clear();
@@ -246,15 +247,15 @@ fn sizes(app: &mut App, ctx: &egui::Context) {
     }
     let all = app.sizes();
     if let Some(axis) = all.get(app.axis).or(all.first()).filter(|_| app.nest_on) {
-        egui::Window::new("Sizes").resizable(false).pivot(Align2::RIGHT_TOP).default_pos(app.desk.right_top() + egui::vec2(-8.0, 8.0)).show(ctx, |ui| {
+        egui::Window::new(tr("Sizes")).resizable(false).pivot(Align2::RIGHT_TOP).default_pos(app.desk.right_top() + egui::vec2(-8.0, 8.0)).show(ctx, |ui| {
             axis_choice(app, ui, &all);
             egui::ScrollArea::vertical().max_height((app.desk.height() - 120.0).max(80.0)).show(ui, |ui| {
-                if ui.selectable_label(app.nest_one.is_none(), "All sizes").clicked() {
+                if ui.selectable_label(app.nest_one.is_none(), tr("All sizes")).clicked() {
                     app.nest_one = None;
                 }
                 for (n, z) in axis.sizes.iter().enumerate() {
                     let base = z.step == 0.0;
-                    let name = if base { format!("{} (base)", z.name) } else { z.name.clone() };
+                    let name = if base { tr(&format!("{} (base)", z.name)) } else { z.name.clone() };
                     let c = if base { theme::TEXT } else { size_color(n, axis.sizes.len()) };
                     let on = app.nest_one.as_ref() == Some(&z.name);
                     if ui.selectable_label(on, egui::RichText::new(name).color(c)).clicked() {
@@ -266,20 +267,20 @@ fn sizes(app: &mut App, ctx: &egui::Context) {
     }
     let Some(mut t) = app.table.take() else { return };
     let (mut apply, unit, before) = (false, app.unit.name(), app.axis);
-    egui::Window::new("Grading of the point").collapsible(false).resizable(false).default_pos(app.desk.left_top() + egui::vec2(8.0, 8.0)).show(ctx, |ui| {
+    egui::Window::new(tr("Grading of the point")).collapsible(false).resizable(false).default_pos(app.desk.left_top() + egui::vec2(8.0, 8.0)).show(ctx, |ui| {
         axis_choice(app, ui, &all);
         if t.follows {
-            ui.label("This point has no grading of its own:\nit follows its neighbours.");
+            ui.label(tr("This point has no grading of its own:\nit follows its neighbours."));
         }
         egui::ScrollArea::vertical().max_height((app.desk.height() - 160.0).max(80.0)).show(ui, |ui| {
             egui::Grid::new("grading").num_columns(3).show(ui, |ui| {
-                ui.label("Size");
+                ui.label(tr("Size"));
                 ui.label(format!("X ({unit})"));
                 ui.label(format!("Y ({unit})"));
                 ui.end_row();
                 for (z, c) in t.axis.sizes.iter().zip(&mut t.cells) {
                     let base = z.step == 0.0;
-                    ui.label(if base { format!("{} (base)", z.name) } else { z.name.clone() });
+                    ui.label(if base { tr(&format!("{} (base)", z.name)) } else { z.name.clone() });
                     for v in c {
                         ui.add_enabled(!base, egui::TextEdit::singleline(v).desired_width(70.0));
                     }
@@ -287,7 +288,7 @@ fn sizes(app: &mut App, ctx: &egui::Context) {
                 }
             });
         });
-        apply = ui.button("Apply").clicked();
+        apply = ui.button(tr("Apply")).clicked();
     });
     app.table = Some(t);
     if app.axis != before {

@@ -3,6 +3,7 @@
 use super::FONT;
 use crate::app::{App, Tool};
 use crate::assistant::{shape_of, Kind, FITS};
+use crate::lang::tr;
 use crate::{glyph, theme};
 use eframe::egui::{self, pos2, vec2, Align2, Area, Color32, FontId, Order, Painter, Rect, RichText, Sense, Shape, Stroke};
 
@@ -46,7 +47,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
             p.circle_filled(c, 9.0, theme::RED);
             p.text(c, Align2::CENTER_CENTER, bad.min(99), FontId::proportional(11.0), Color32::WHITE);
         }
-        if resp.on_hover_text("Assistant: checks your pattern").clicked() {
+        if resp.on_hover_text(tr("Assistant: checks your pattern")).clicked() {
             app.assistant.open ^= true;
             if !app.assistant.open {
                 app.assistant.mark = None;
@@ -60,14 +61,14 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
 
 fn window(app: &mut App, ctx: &egui::Context, corner: egui::Pos2) {
     let mut go = None;
-    egui::Window::new("Assistant").collapsible(false).resizable(false).movable(false).pivot(Align2::RIGHT_BOTTOM).fixed_pos(corner).show(ctx, |ui| {
+    egui::Window::new(tr("Assistant")).collapsible(false).resizable(false).movable(false).pivot(Align2::RIGHT_BOTTOM).fixed_pos(corner).show(ctx, |ui| {
         ui.set_width(340.0);
         let comparing = matches!(app.tool, Tool::Compare);
         ui.horizontal(|ui| {
-            if ui.selectable_label(!comparing, "Check my pattern").clicked() && comparing {
+            if ui.selectable_label(!comparing, tr("Check my pattern")).clicked() && comparing {
                 app.stop_tool();
             }
-            if ui.selectable_label(comparing, "Do two sides fit?").clicked() && !comparing {
+            if ui.selectable_label(comparing, tr("Do two sides fit?")).clicked() && !comparing {
                 app.compare_sides();
             }
         });
@@ -76,9 +77,27 @@ fn window(app: &mut App, ctx: &egui::Context, corner: egui::Pos2) {
             fit(app, ui);
             return;
         }
+        if let Some(f) = &app.assistant.facts {
+            let u = app.unit;
+            ui.label(RichText::new(&f.name).color(theme::ACCENT).strong());
+            let mut l = vec![tr(&format!("{} × {}, {} around", u.show(f.width), u.show(f.height), u.show(f.around)))];
+            l.push(match f.seam {
+                None => tr("No seam allowance"),
+                Some((a, b)) if (a - b).abs() < 0.05 => tr(&format!("Seam allowance {}", u.show(b))),
+                Some((a, b)) => tr(&format!("Seam allowance {} to {}", u.show(a), u.show(b))),
+            });
+            if f.notches > 0 {
+                l.push(tr(&format!("{} notches", f.notches)));
+            }
+            if let (Some(a), Some(b)) = (f.sizes.first(), f.sizes.last()) {
+                l.push(tr(&format!("{} sizes: {a} to {b}", f.sizes.len())));
+            }
+            ui.label(RichText::new(l.join("\n")).color(theme::TEXT_DIM));
+            ui.separator();
+        }
         let list = &app.assistant.advice;
         if list.iter().all(|a| a.kind == Kind::Tip) && !app.pattern().sheets.is_empty() {
-            ui.label(if app.assistant.busy() { "Nothing found so far." } else { "I found nothing wrong. Still look at every size before you cut." });
+            ui.label(tr(if app.assistant.busy() { "Nothing found so far." } else { "I found nothing wrong. Still look at every size before you cut." }));
         }
         egui::ScrollArea::vertical().max_height((app.desk.height() * 0.55).max(120.0)).show(ui, |ui| {
             for a in list {
@@ -91,8 +110,8 @@ fn window(app: &mut App, ctx: &egui::Context, corner: egui::Pos2) {
                     let (r, _) = ui.allocate_exact_size(vec2(18.0, 18.0), Sense::hover());
                     ui.painter().circle_filled(r.center(), 9.0, c.gamma_multiply(0.85));
                     ui.painter().text(r.center(), Align2::CENTER_CENTER, sign, FONT, Color32::BLACK);
-                    let l = ui.add(egui::Label::new(RichText::new(&a.text)).wrap().sense(if !a.at.is_empty() { Sense::click() } else { Sense::hover() }));
-                    if !a.at.is_empty() && l.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(if a.at.len() > 1 { "Show me the next one" } else { "Show me" }).clicked() {
+                    let l = ui.add(egui::Label::new(RichText::new(tr(&a.text))).wrap().sense(if !a.at.is_empty() { Sense::click() } else { Sense::hover() }));
+                    if !a.at.is_empty() && l.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(tr(if a.at.len() > 1 { "Show me the next one" } else { "Show me" })).clicked() {
                         // The one after the sheet on view, so clicking again goes on to the next.
                         let now = a.at.iter().position(|q| Some(q.0) == app.pattern().current);
                         go = a.at.get(now.map_or(0, |n| (n + 1) % a.at.len())).copied();
@@ -103,7 +122,7 @@ fn window(app: &mut App, ctx: &egui::Context, corner: egui::Pos2) {
         if app.assistant.busy() {
             ui.horizontal(|ui| {
                 ui.spinner();
-                ui.label("Checking every size…");
+                ui.label(tr("Checking every size…"));
             });
         }
     });
@@ -115,27 +134,27 @@ fn window(app: &mut App, ctx: &egui::Context, corner: egui::Pos2) {
 fn fit(app: &App, ui: &mut egui::Ui) {
     let a = &app.assistant;
     let Some(f) = &a.fit else {
-        ui.label(if a.first.is_some() { "Now click the side it is sewn to." } else { "Click a side, then the side it is sewn to." });
+        ui.label(tr(if a.first.is_some() { "Now click the side it is sewn to." } else { "Click a side, then the side it is sewn to." }));
         return;
     };
     let unit = app.unit;
     if let Some(w) = f.worst() {
         let by = (w.a - w.b).abs();
         if by <= FITS {
-            ui.colored_label(Color32::from_rgb(120, 230, 160), "They fit in every size shown.");
+            ui.colored_label(Color32::from_rgb(120, 230, 160), tr("They fit in every size shown."));
         } else {
-            ui.colored_label(theme::WARN, format!("They do not fit: up to {} apart (size {}).", unit.show(by), w.size));
-            ui.label("That is right only if one side is eased or gathered, as at a sleeve head.");
+            ui.colored_label(theme::WARN, tr(&format!("They do not fit: up to {} apart (size {}).", unit.show(by), tr(&w.size))));
+            ui.label(tr("That is right only if one side is eased or gathered, as at a sleeve head."));
         }
     }
     egui::ScrollArea::vertical().max_height((app.desk.height() * 0.45).max(120.0)).show(ui, |ui| {
         egui::Grid::new("fit").num_columns(4).striped(true).spacing(vec2(18.0, 4.0)).show(ui, |ui| {
             for (t, c) in [("Size", theme::TEXT), ("Blue", theme::ACCENT), ("Yellow", theme::WARN), ("Difference", theme::TEXT)] {
-                ui.colored_label(c, t);
+                ui.colored_label(c, tr(t));
             }
             ui.end_row();
             for r in &f.rows {
-                ui.label(&r.size);
+                ui.label(tr(&r.size));
                 ui.label(unit.show(r.a));
                 ui.label(unit.show(r.b));
                 let c = if (r.a - r.b).abs() <= FITS { theme::TEXT } else { theme::WARN };
@@ -145,9 +164,9 @@ fn fit(app: &App, ui: &mut egui::Ui) {
         });
     });
     if a.busy() {
-        ui.label("Measuring the other sizes…");
+        ui.label(tr("Measuring the other sizes…"));
     }
-    ui.label(RichText::new("Click another side to compare again.").color(theme::TEXT_DIM));
+    ui.label(RichText::new(tr("Click another side to compare again.")).color(theme::TEXT_DIM));
 }
 
 /// Where the button is, for tests and pictures.

@@ -8,6 +8,7 @@ mod menus;
 
 use crate::app::{shortcut_hit, App};
 use crate::catalog::is_ready;
+use crate::lang::tr;
 use crate::layout::zones;
 use crate::theme;
 use eframe::egui::{self, vec2, Align2, Color32, FontId, Rect, Response, Sense, Ui, ViewportCommand};
@@ -96,16 +97,27 @@ fn button(ui: &mut Ui, r: Rect, name: &str, key: &str, ready: bool, on: bool) ->
     let p = ui.painter_at(r);
     theme::glass(&p, r, tint, 4);
     let color = if ready { theme::TEXT } else { theme::TEXT_DIM.gamma_multiply(0.75) };
-    p.text(r.center(), Align2::CENTER_CENTER, name, FONT, color);
+    if !name.is_empty() {
+        let name = tr(name);
+        // Long names get smaller letters instead of running over the shortcut.
+        let free = r.width() - if key.is_empty() { 8.0 } else { 44.0 };
+        p.text(r.center(), Align2::CENTER_CENTER, &name, fitting(ui, &name, 13.0, free), color);
+    }
     if !key.is_empty() {
         p.text(r.right_center() - vec2(6.0, 0.0), Align2::RIGHT_CENTER, key, FONT, color);
     }
     resp
 }
 
+/// The font of `size`, or a smaller one when the text is wider than `width`.
+fn fitting(ui: &Ui, text: &str, size: f32, width: f32) -> FontId {
+    let wide = ui.fonts_mut(|f| f.layout_no_wrap(text.into(), FontId::proportional(size), Color32::WHITE).size().x);
+    FontId::proportional(if wide > width { (size * width / wide).max(8.0) } else { size })
+}
+
 /// What the help line says about a command.
 fn describe(label: &str, key: &str, id: &str) -> String {
     let key = if key.is_empty() { String::new() } else { format!("   ({key})") };
-    let later = if is_ready(id) || id.starts_with("deck_page_") { "" } else { "   - not ready yet" };
-    format!("{label}{key}{later}")
+    let later = if is_ready(id) || id.starts_with("deck_page_") { "" } else { "later" };
+    format!("{}{key}{}", tr(label), if later.is_empty() { String::new() } else { format!("   - {}", tr("not ready yet")) })
 }
