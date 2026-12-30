@@ -73,9 +73,10 @@ fn keep_places(s: &mut Store, line: i64, old: &Curve, count: impl Fn(f64) -> f64
     let new = curve_of_line(s, line)?;
     let last = old.knots.len() as f64 - 1.0;
     renumber(s, s.int(line, "Sc"), |v| {
-        let n = count(v);
+        let place = old.place(v);
+        let n = new.number(count(place));
         // Beyond the ends the number is a distance.
-        if v <= 0.0 || v >= last {
+        if place <= 0.0 || place >= last {
             return n;
         }
         let p = old.at_section(v);
@@ -152,9 +153,9 @@ fn insert_in_model(s: &mut Store, line: i64, at: Pt) -> Result<i64, String> {
     if old.def.iter().any(|q| q.at.dist(p) < SAME) {
         return Err("There is already a point here".into());
     }
-    let i = (u.floor() as usize).min(old.def.len() - 2);
+    let i = (old.place(u).floor() as usize).min(old.def.len() - 2);
     let mut parts = vec![(i, p)];
-    parts.extend(second_part(&old.def, i).map(|k| (k, old.at_section(k as f64 + 0.5))));
+    parts.extend(second_part(&old.def, i).map(|k| (k, old.at_section(old.number(k as f64 + 0.5)))));
     let new = sc;
     let (mut sc, mut line) = (sc, line);
     let mut added = Vec::new();
@@ -521,11 +522,11 @@ impl Pattern {
             if pts.iter().any(|q| q.at.dist(p) < SAME) {
                 return Err("There is already a point here".into());
             }
-            let i = (u.floor() as usize).min(c.def.len() - 2);
+            let i = (c.place(u).floor() as usize).min(c.def.len() - 2);
             // Between two corners the line stays straight on either side.
             let corner = c.def[i].corner && c.def[i + 1].corner;
             let second = second_part(&c.def, i).filter(|_| !corner);
-            let mut parts: Vec<(usize, Pt)> = second.map(|k| (k, c.at_section(k as f64 + 0.5))).into_iter().chain([(i, p)]).collect();
+            let mut parts: Vec<(usize, Pt)> = second.map(|k| (k, c.at_section(c.number(k as f64 + 0.5)))).into_iter().chain([(i, p)]).collect();
             parts.sort_unstable_by_key(|e| e.0);
             for &(k, at) in parts.iter().rev() {
                 pts.insert(k + 1, LinePt { at, corner, rec: None });

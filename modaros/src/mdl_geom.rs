@@ -10,8 +10,8 @@
 //!   `Vect`, or along x; then turned by `a`.
 //! - `Transpo`: mirror over the direction `f`, or move from one direction to another (`from`, `to`).
 //! - `Crb` (curve): `Sc` = through points; `CrTr` = moved or mirrored curve; `PsP` = parallel at the
-//!   distances in `VCout`; `Bz` = Bezier with handles in `PgA` (a point) or `PgC` (relative to a third of
-//!   the chord). The side of parallels and the size of `PgC` handles are our reading, not confirmed.
+//!   distances in `VCout`; `Bz` = Bezier with handles in `PgA` (a point) or `PgC` (turns and
+//!   stretches the arm it would have without one). The side of parallels is our reading, not confirmed.
 //! - `Mrg` = one side of a piece outline, on curve `f` (seam) or `d` (cut).
 
 use crate::geom::Pt;
@@ -129,21 +129,60 @@ impl Curve {
         Curve { path, def: Vec::new(), knots, by_share: true }
     }
 
-    /// Point at a position counted in sections: 2.5 is halfway along the third. Carries on straight
-    /// past either end.
+    /// How much each part between two points counts in the numbers that say where on a line something is.
+    /// Points go by threes, so a straight part that is left over (see `arcs`) also counts 2: the first 1 runs
+    /// along it and the second stays at its end. Outlines exported by Modaris show this.
+    fn widths(&self) -> Vec<f64> {
+        let mut w = vec![1.0; self.knots.len().saturating_sub(1)];
+        if w.len() + 1 == self.def.len() {
+            let mut s = 0;
+            for e in 1..self.def.len() {
+                if self.def[e].corner || e + 1 == self.def.len() {
+                    if (e - s) % 2 == 1 {
+                        w[e - 1] = 2.0;
+                    }
+                    s = e;
+                }
+            }
+        }
+        w
+    }
+
+    /// A number from the model as a place counted in points: 2.5 is halfway between the third and the fourth.
+    pub(crate) fn place(&self, v: f64) -> f64 {
+        let mut left = v;
+        let w = self.widths();
+        for (k, w) in w.iter().enumerate() {
+            if left <= *w {
+                return k as f64 + left.min(1.0);
+            }
+            left -= w;
+        }
+        w.len() as f64 + left
+    }
+
+    /// The number the model has for a place counted in points.
+    pub(crate) fn number(&self, place: f64) -> f64 {
+        let w = self.widths();
+        let k = (place.max(0.0) as usize).min(w.len());
+        w[..k].iter().sum::<f64>() + place - k as f64
+    }
+
+    /// Point at a number from the model. Carries on straight past either end.
     pub(crate) fn at_section(&self, u: f64) -> Pt {
         let n = self.knots.len();
         if n < 2 {
             return self.path.first().copied().unwrap_or_default();
         }
         let lerp = |a: Pt, b: Pt, t: f64| Pt::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t);
-        let last = if self.by_share { 1.0 } else { (n - 1) as f64 };
+        let last = if self.by_share { 1.0 } else { self.widths().iter().sum() };
         if u < 0.0 || u > last {
             return self.at(if u < 0.0 { u } else { self.len() + u - last });
         }
         if self.by_share {
             return self.at(u * self.len());
         }
+        let u = self.place(u);
         let k = (u.floor() as usize).min(n - 2);
         let (a, b) = (self.knots[k], self.knots[k + 1]);
         let f = a as f64 + (u - k as f64) * (b - a) as f64;
@@ -151,7 +190,7 @@ impl Curve {
         lerp(self.path[i], self.path[i + 1], f - i as f64)
     }
 
-    /// The position, counted in sections, of the place nearest to `p`.
+    /// The number for the place nearest to `p`.
     pub(crate) fn section(&self, p: Pt) -> f64 {
         let mut left = self.locate(p).0;
         if self.by_share {
@@ -169,7 +208,7 @@ impl Curve {
         let last = self.knots.len().saturating_sub(2);
         let k = self.knots.windows(2).position(|w| f <= w[1] as f64).unwrap_or(last);
         let (a, b) = (self.knots[k] as f64, self.knots[k + 1] as f64);
-        k as f64 + if b > a { (f - a) / (b - a) } else { 0.0 }
+        self.number(k as f64 + if b > a { (f - a) / (b - a) } else { 0.0 })
     }
 
     fn crossings(&self, o: &Curve) -> Vec<Pt> {
@@ -252,6 +291,8 @@ impl Move {
 const ON_LINE: f64 = 0.05;
 /// A corner is never moved further than this onto the crossing of its lines.
 const MAX_SHIFT: f64 = 25.0;
+/// The same for a corner that is stored only as a place on a line. Modaris always takes the crossing for those.
+const MAX_SHIFT_ON_LINE: f64 = 500.0;
 
 pub struct Outline {
     pub sides: Vec<Vec<Pt>>,
@@ -516,7 +557,8 @@ impl<'a> Resolver<'a> {
         Err(format!("line {k} is of a kind not read yet"))
     }
 
-    fn bezier(&self, k: i64) -> R<Curve> {
+    /// The points of a Bezier and its handles. Handles 2k and 2k+1 belong to the start and the end of section k.
+    fn handles_of(&self, k: i64) -> R<(Vec<Pt>, Vec<Pt>)> {
         let b = self.get(k, "Bz")?;
         let p = b.ints("Lieu").iter().map(|&l| self.point(l)).collect::<R<Vec<_>>>()?;
         let n = p.len();
@@ -524,40 +566,76 @@ impl<'a> Resolver<'a> {
             return Err(format!("Bezier {k} has fewer than 2 points"));
         }
         let car = b.ints("car");
-        // Handles 2k and 2k+1 belong to the start and the end of section k.
-        let mut h: Vec<Pt> = Vec::new();
-        for i in 0..n - 1 {
-            let third = |a: Pt, b: Pt| Pt::new((b.x - a.x) / 3.0, (b.y - a.y) / 3.0);
-            let tangent = |j: usize| {
-                if j > 0 && j + 1 < n && car.get(j).copied().unwrap_or(1) == 0 {
-                    let t = p[j + 1] - p[j - 1];
-                    let l = (t.x * t.x + t.y * t.y).sqrt().max(1e-9);
-                    let d = p[i].dist(p[i + 1]) / 3.0;
-                    Pt::new(t.x / l * d, t.y / l * d)
-                } else {
-                    third(p[i], p[i + 1])
+        let own = |i: usize| p[i / 2 + i % 2];
+        let other = |i: usize| p[i / 2 + 1 - i % 2];
+        let third = |i: usize| Pt::new((other(i).x - own(i).x) / 3.0, (other(i).y - own(i).y) / 3.0);
+        if let Some(sized) = &self.sized {
+            // Modaris works the handles out in the base size. In the others each section is turned and
+            // stretched with its two ends.
+            let (q, g) = sized.base.handles_of(k)?;
+            let mut h: Vec<Pt> = (0..g.len())
+                .map(|i| {
+                    let (a, b) = (q[i / 2 + i % 2], q[i / 2 + 1 - i % 2]);
+                    let (v, w, z) = (b - a, other(i) - own(i), g[i] - a);
+                    let l2 = v.x * v.x + v.y * v.y;
+                    if l2 < 1e-12 {
+                        return own(i) + third(i);
+                    }
+                    let (re, im) = ((w.x * v.x + w.y * v.y) / l2, (w.y * v.x - w.x * v.y) / l2);
+                    own(i) + Pt::new(z.x * re - z.y * im, z.x * im + z.y * re)
+                })
+                .collect();
+            for g in self.handles.get(&k).into_iter().flatten().filter(|g| g.kind == "PgA") {
+                if let Some(h) = h.get_mut(g.int("i") as usize) {
+                    *h = self.point(g.int("Lieu"))?;
                 }
-            };
-            h.push(p[i] + tangent(i));
-            h.push(p[i + 1] - tangent(i + 1));
+            }
+            return Ok((p, h));
         }
+        // `v` is the arm of each handle.
+        let smooth = |j: usize| j > 0 && j + 1 < n && car.get(j).copied().unwrap_or(1) == 0;
+        let mut v: Vec<Pt> = (0..2 * (n - 1)).map(third).collect();
+        // Through a smooth point the arms lie along the mean of the directions of the sections on either side.
+        for j in (1..n - 1).filter(|&j| smooth(j)) {
+            let (a, b) = (p[j - 1].dist(p[j]), p[j].dist(p[j + 1]));
+            if a < 1e-9 || b < 1e-9 {
+                continue;
+            }
+            let (u, w) = (p[j] - p[j - 1], p[j + 1] - p[j]);
+            let m = Pt::new((u.x / a + w.x / b) / 2.0, (u.y / a + w.y / b) / 2.0);
+            v[2 * j - 1] = Pt::new(-m.x * a / 3.0, -m.y * a / 3.0);
+            v[2 * j] = Pt::new(m.x * b / 3.0, m.y * b / 3.0);
+        }
+        // An arm at a corner points halfway to the handle at the other end.
+        for i in (0..v.len()).filter(|&i| !smooth(i / 2 + i % 2)) {
+            let o = i ^ 1;
+            if smooth(o / 2 + o % 2) {
+                let q = own(o) + v[o] - own(i);
+                v[i] = Pt::new(q.x / 2.0, q.y / 2.0);
+            }
+        }
+        let mut h: Vec<Pt> = (0..v.len()).map(|i| own(i) + v[i]).collect();
         for g in self.handles.get(&k).into_iter().flatten() {
             let i = g.int("i") as usize;
             if i >= h.len() {
                 continue;
             }
-            if g.kind == "PgA" {
-                h[i] = self.point(g.int("Lieu"))?;
+            h[i] = if g.kind == "PgA" {
+                self.point(g.int("Lieu"))?
             } else {
-                let (own, other) = if i % 2 == 0 { (p[i / 2], p[i / 2 + 1]) } else { (p[i / 2 + 1], p[i / 2]) };
-                let (vx, vy) = ((other.x - own.x) / 3.0, (other.y - own.y) / 3.0);
+                // Turns and stretches the arm.
                 let (x, y) = (g.float("x").unwrap_or(1.0), g.float("y").unwrap_or(0.0));
-                h[i] = Pt::new(own.x + vx * x - vy * y, own.y + vy * x + vx * y);
-            }
+                own(i) + Pt::new(v[i].x * x - v[i].y * y, v[i].y * x + v[i].x * y)
+            };
         }
+        Ok((p, h))
+    }
+
+    fn bezier(&self, k: i64) -> R<Curve> {
+        let (p, h) = self.handles_of(k)?;
         let mut path = vec![p[0]];
         let mut knots = vec![0];
-        for i in 0..n - 1 {
+        for i in 0..p.len() - 1 {
             let (a, b, c, d) = (p[i], h[2 * i], h[2 * i + 1], p[i + 1]);
             let steps = ((a.dist(d) / 4.0).ceil() as usize).clamp(4, 64);
             for s in 1..=steps {
@@ -597,8 +675,10 @@ impl<'a> Resolver<'a> {
             let (before, after) = (&curves[(i + n - 1) % n], &curves[i]);
             let off = |q: Pt| before.locate(q).1.max(after.locate(q).1);
             // A stored corner can lag behind its lines; the corner is then where they cross.
+            let on_line = self.m.obj(sides[k].int("ld")).is_some_and(|o| o.int("Crb") > 0 && o.int("Reg") > 0 && o.int("VCurv") <= 0);
+            let most = if on_line { MAX_SHIFT_ON_LINE } else { MAX_SHIFT };
             let cross = (off(p) > ON_LINE)
-                .then(|| before.crossings(after).into_iter().filter(|q| q.dist(p) < MAX_SHIFT).min_by(|a, b| a.dist(p).total_cmp(&b.dist(p))))
+                .then(|| before.crossings(after).into_iter().filter(|q| q.dist(p) < most).min_by(|a, b| a.dist(p).total_cmp(&b.dist(p))))
                 .flatten();
             if let Some(q) = cross {
                 moved = moved.max(q.dist(p));
