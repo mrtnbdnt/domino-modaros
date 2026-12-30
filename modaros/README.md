@@ -17,6 +17,10 @@ together with Domino-Marker Making.
 - **Reshape** (`F3`, then `r`): drag a point, or click it and type the X and Y distance. Lines, notches and
   pieces linked to the point follow. Points that Modaros works out from others say why they cannot be moved.
 - Redo with `Ctrl+Y`.
+- **Nest** (`F9`): all sizes on top of each other, or one of them.
+- **Control** (`Ctrl+G`), then click a point: a table of how far it moves in each size. Type new numbers and press
+  Apply. The base size stays as it is.
+- **Equate** (`F6`, then `R`): copy the grading of one point to another.
 
 ## Not ready yet
 

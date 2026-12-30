@@ -82,3 +82,64 @@ fn typed_lengths_follow_the_unit() {
     assert_eq!(Unit::Mm.read("x"), None);
     assert_eq!(Unit::Mm.read("inf"), None);
 }
+
+fn graded_app(name: &str) -> (App, [i64; 4]) {
+    let d = std::env::temp_dir().join(format!("modaros-grade-{}-{name}", std::process::id()));
+    std::fs::create_dir_all(&d).unwrap();
+    let f = d.join("g.mdl");
+    let (m, p, _) = graded();
+    std::fs::write(&f, m.b).unwrap();
+    let mut a = App::new(Box::new(Quiet), d.join("recovery"));
+    a.open(&f);
+    (a, p.map(i64::from))
+}
+
+#[test]
+fn table_shows_changes_copies_and_undoes() {
+    let (mut a, _) = graded_app("table");
+    a.run("COM_GRAD_CL", "0");
+    let (p, on) = desk(&a, 100., 0.);
+    a.click(p, on);
+    let t = a.table.as_ref().expect("a table");
+    assert_eq!(t.cells.iter().map(|c| c[0].as_str()).collect::<Vec<_>>(), ["-10", "0", "10", "20"]);
+    a.apply_table();
+    assert!(!a.history.dirty(), "nothing typed, nothing changed");
+    a.table.as_mut().unwrap().cells[3] = ["25,5".into(), "-1".into()];
+    a.apply_table();
+    assert_eq!(a.table.as_ref().unwrap().cells[3], ["25.5", "-1"], "{}", a.help);
+    a.table.as_mut().unwrap().cells[2][0] = "abc".into();
+    a.apply_table();
+    assert!(a.help.contains("Size L"));
+    // Copy it to another corner.
+    a.run("COM_REPORT_REGLE_XY", "0");
+    let (p, on) = desk(&a, 100., 0.);
+    a.click(p, on);
+    let (p, on) = desk(&a, 0., 0.);
+    a.click(p, on);
+    a.run("COM_GRAD_CL", "0");
+    let (p, on) = desk(&a, 0., 0.);
+    a.click(p, on);
+    assert_eq!(a.table.as_ref().unwrap().cells[3], ["25.5", "-1"]);
+    a.run("COM_UNDO", "0");
+    let (p, on) = desk(&a, 0., 0.);
+    a.click(p, on);
+    assert_eq!(a.table.as_ref().unwrap().cells[3], ["0", "0"]);
+}
+
+#[test]
+fn nest_follows_the_model() {
+    let (mut a, _) = graded_app("nest");
+    a.run("COM_PLANCHE", "0");
+    a.refresh_nest();
+    let wide = |a: &App| a.nest.as_ref().unwrap().sheets.iter().map(|s| (s.values().next().unwrap().bounds().width() - 2. * MARGIN).round()).collect::<Vec<_>>();
+    assert_eq!(wide(&a), [90., 100., 110., 120.]);
+    a.run("COM_RESHAPE", "0");
+    let (p, on) = desk(&a, 100., 0.);
+    a.drag_start(p, on);
+    a.drag_end(p + Pt::new(30., 0.));
+    a.refresh_nest();
+    assert_eq!(wide(&a), [120., 130., 140., 150.]);
+    a.run("COM_PLANCHE", "0");
+    a.refresh_nest();
+    assert!(a.nest.is_none());
+}

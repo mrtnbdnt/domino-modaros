@@ -205,6 +205,11 @@ impl Model {
         self.objs.get(k as usize)
     }
 
+    /// Name of a size axis.
+    pub(crate) fn axis(&self, tevol: i64) -> &str {
+        self.obj(tevol).map_or("", |o| Some(self.sym(o.int("nt"))).filter(|s| !s.is_empty()).unwrap_or(self.sym(o.int("n"))))
+    }
+
     /// Value of a rule's `x` at the base size.
     pub(crate) fn at_base(&self, reg: &Obj) -> Option<f64> {
         let xs = reg.floats("x");
@@ -378,7 +383,7 @@ impl Model {
 }
 
 /// Linear interpolation through sorted breakpoints, extended along the end segments.
-fn interp(p: &[(f64, f64, f64)], t: f64) -> (f64, f64) {
+pub(crate) fn interp(p: &[(f64, f64, f64)], t: f64) -> (f64, f64) {
     if p.len() == 1 {
         return (p[0].1, p[0].2);
     }

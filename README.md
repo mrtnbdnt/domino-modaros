@@ -32,7 +32,7 @@ extract it, and open `domino.exe` or `modaros.exe`.
 | Used for | Marker making | Viewing and arranging patterns |
 | Opens | DXF-AAMA/ASTM, `.PLX`, `.dfm` | `.MDL`, DXF-AAMA/ASTM, `.mdro` |
 | Saves | `.dfm`, `.PLX` (only markers opened from a `.PLX`), DXF, HP-GL `.plt`, PNG | `.mdro` |
-| Not ready yet | See the [Domino guide](domino/README.md#not-done-yet) | Drawing, piece, grading and measuring tools; saving `.MDL` |
+| Not ready yet | See the [Domino guide](domino/README.md#not-done-yet) | Drawing, piece, grading and measuring tools; saving `.MDL`. [Reshape and grading](modaros/README.md#new-in-the-code-not-in-the-installer-yet) are in the code, not in the installer |
 
 **Try Domino:** import the [sample shirt](domino/samples/demo-shirt-aama.dxf), then press **F9** to place all the
 pieces. Press **Ctrl+H** to see every shortcut.

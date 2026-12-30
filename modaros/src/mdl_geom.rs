@@ -15,7 +15,7 @@
 //! - `Mrg` = one side of a piece outline, on curve `f` (seam) or `d` (cut).
 
 use crate::geom::Pt;
-use crate::mdl::{catmull_rom, Model, Obj};
+use crate::mdl::{catmull_rom, interp, Model, Obj};
 use crate::model::{LinePt, Shape};
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -179,6 +179,30 @@ impl Curve {
     }
 }
 
+/// The breakpoints of a rule on the one axis it varies on: distance from the base size, and place in the rule.
+pub(crate) fn breaks(m: &Model, reg: &Obj) -> (String, Vec<(f64, usize)>) {
+    let mut by: std::collections::BTreeMap<&str, Vec<(f64, usize)>> = Default::default();
+    for (i, &t) in reg.ints("Tail").iter().enumerate() {
+        for s in m.obj(t).map_or(&[][..], |t| t.ints("TlS")).iter().filter_map(|&s| m.obj(s)) {
+            by.entry(m.axis(s.int("TEvol"))).or_default().push((s.int("n") as f64 / s.int("d").max(1) as f64, i));
+        }
+    }
+    let varies = |v: &Vec<(f64, usize)>| v.iter().any(|p| (p.0 - v[0].0).abs() > 1e-9);
+    let Some((axis, mut v)) = by.into_iter().find(|(_, v)| varies(v)) else { return Default::default() };
+    v.sort_by(|a, b| a.0.total_cmp(&b.0));
+    (axis.to_string(), v)
+}
+
+pub(crate) fn rule_at(m: &Model, reg: &Obj, f: &str, step: &Step) -> f64 {
+    let x = reg.floats(f);
+    let (axis, b) = breaks(m, reg);
+    let p: Vec<(f64, f64, f64)> = b.iter().filter_map(|&(n, i)| Some((n, *x.get(i)?, 0.0))).collect();
+    if p.is_empty() {
+        return x.first().copied().unwrap_or(0.0);
+    }
+    interp(&p, step.get(&axis).copied().unwrap_or(0.0)).0
+}
+
 fn turn(p: Pt, a: f64) -> Pt {
     let (s, c) = a.sin_cos();
     Pt::new(p.x * c - p.y * s, p.x * s + p.y * c)
@@ -235,6 +259,17 @@ pub struct Resolver<'a> {
     moves: std::cell::Cell<u32>,
     /// The same for points.
     depth: std::cell::Cell<u32>,
+    sized: Option<Sized<'a>>,
+}
+
+/// How far from the base size on each axis, by the name of the axis.
+pub type Step = HashMap<String, f64>;
+
+struct Sized<'a> {
+    step: Step,
+    base: Box<Resolver<'a>>,
+    /// Curve points without a rule, with their curve and place on it.
+    follow: HashMap<i64, (i64, usize)>,
 }
 
 /// Longer chains of linked objects than these are damage, not a pattern.
@@ -251,7 +286,52 @@ impl<'a> Resolver<'a> {
                 handles.entry(o.int("Bz")).or_default().push(o);
             }
         }
-        Resolver { m, points: Default::default(), curves: Default::default(), handles, moves: Default::default(), depth: Default::default() }
+        Resolver { m, points: Default::default(), curves: Default::default(), handles, moves: Default::default(), depth: Default::default(), sized: None }
+    }
+
+    /// The same shapes in another size.
+    pub fn at(m: &'a Model, step: Step) -> Self {
+        let mut r = Resolver::new(m);
+        let mut follow = HashMap::new();
+        for (k, o) in m.of_kind("Sc").chain(m.of_kind("Bz")) {
+            let l = o.ints("Lieu");
+            for (i, &p) in l.iter().enumerate() {
+                if !r.is_anchor(o, i) {
+                    follow.entry(p).or_insert((k, i));
+                }
+            }
+        }
+        r.sized = Some(Sized { step, base: Box::new(Resolver::new(m)), follow });
+        r
+    }
+
+    /// Whether point `i` of a curve has a place of its own in every size. The others keep their
+    /// place between the anchors on either side.
+    fn is_anchor(&self, curve: &Obj, i: usize) -> bool {
+        let l = curve.ints("Lieu");
+        if i == 0 || i + 1 >= l.len() || curve.ints("car").get(i).copied().unwrap_or(1) == 1 {
+            return true;
+        }
+        self.m.obj(l[i]).is_none_or(|p| p.float("x").is_none() || p.int("Vect") > 0 || !p.ints("Loi").is_empty())
+    }
+
+    /// Change of a rule's `x` or `y` from the base size to this one.
+    fn change(&self, reg: i64, f: &str) -> f64 {
+        let (Some(s), Some(reg)) = (&self.sized, self.m.obj(reg)) else { return 0.0 };
+        rule_at(self.m, reg, f, &s.step) - rule_at(self.m, reg, f, &Step::new())
+    }
+
+    fn follow(&self, base: &Resolver<'a>, curve: i64, i: usize) -> R<Pt> {
+        let o = self.m.obj(curve).ok_or("a curve is missing")?;
+        let l = o.ints("Lieu");
+        let s = (0..i).rev().find(|&n| self.is_anchor(o, n)).unwrap_or(0);
+        let e = (i + 1..l.len()).find(|&n| self.is_anchor(o, n)).unwrap_or(l.len() - 1);
+        let (a, b, p) = (base.point(l[s])?, base.point(l[e])?, base.point(l[i])?);
+        let (a2, b2) = (self.point(l[s])?, self.point(l[e])?);
+        let (v, w, z) = (b - a, b2 - a2, p - a);
+        let l2 = v.x * v.x + v.y * v.y;
+        let (re, im) = if l2 > 1e-12 { ((w.x * v.x + w.y * v.y) / l2, (w.y * v.x - w.x * v.y) / l2) } else { (1.0, 0.0) };
+        Ok(Pt::new(z.x * re - z.y * im + a2.x, z.x * im + z.y * re + a2.y))
     }
 
     fn get(&self, k: i64, kind: &str) -> R<&'a Obj> {
@@ -285,7 +365,16 @@ impl<'a> Resolver<'a> {
                 let (at, a) = self.vector(o.int("Vect"))?;
                 return Ok(turn(p, a) + at);
             }
-            return Ok(p);
+            let Some(s) = &self.sized else { return Ok(p) };
+            if let Some(&(c, i)) = s.follow.get(&k) {
+                return self.follow(&s.base, c, i);
+            }
+            let mut q = p;
+            for l in o.ints("Loi").iter().filter_map(|&l| self.m.obj(l)) {
+                let by = Pt::new(self.change(l.int("Reg"), "x"), self.change(l.int("Reg"), "y"));
+                q = q + if l.int("Vect") > 0 { turn(by, s.base.vector(l.int("Vect"))?.1) } else { by };
+            }
+            return Ok(q);
         }
         if o.int("Transpo") > 0 {
             return Ok(self.movement(o.int("Transpo"))?.apply(self.point(o.int("Lieu"))?));
@@ -297,11 +386,12 @@ impl<'a> Resolver<'a> {
             return hits.into_iter().min_by(|a, b| a.dist(near).total_cmp(&b.dist(near))).ok_or_else(|| format!("point {k}: the two lines do not cross"));
         }
         if o.int("VCurv") > 0 {
-            let v = self.get(o.int("VCurv"), "VCurv")?.float("val").unwrap_or(0.0);
+            let v = self.get(o.int("VCurv"), "VCurv")?;
+            let v = v.float("val").unwrap_or(0.0) + self.change(v.int("Reg"), "x");
             let from = c.locate(self.point(o.int("Lieu"))?).0;
             return Ok(c.at(from + if o.int("inv") == 1 { -v } else { v }));
         }
-        Ok(c.at_section(self.m.at_base(self.get(o.int("Reg"), "Reg")?).ok_or("empty rule")?))
+        Ok(c.at_section(self.m.at_base(self.get(o.int("Reg"), "Reg")?).ok_or("empty rule")? + self.change(o.int("Reg"), "x")))
     }
 
     /// Position and angle of a direction.

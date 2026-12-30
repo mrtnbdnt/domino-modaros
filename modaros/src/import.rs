@@ -4,7 +4,7 @@ use crate::dxf;
 use crate::file;
 use crate::geom::{BBox, Pt};
 use crate::mdl::Model;
-use crate::mdl_geom::Resolver;
+use crate::mdl_geom::{Resolver, Step};
 use crate::model::*;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::Path;
@@ -21,7 +21,7 @@ pub fn read(b: Vec<u8>, name: &str) -> Result<Pattern, String> {
     if b.get(2..11) == Some(b"INCALEFID") {
         // Linked points are followed from one to the next, so a long chain needs a deep stack.
         let name = name.to_string();
-        let work = std::thread::Builder::new().stack_size(256 << 20).spawn(move || from_mdl(b, &name));
+        let work = std::thread::Builder::new().stack_size(256 << 20).spawn(move || from_mdl(b, &name, None));
         return work.map_err(|e| e.to_string())?.join().unwrap_or_else(|_| Err("the model is damaged.".into()));
     }
     if start == Some(b'{') {
@@ -116,9 +116,15 @@ impl Import<'_> {
     }
 }
 
-fn from_mdl(b: Vec<u8>, name: &str) -> Result<Pattern, String> {
+/// The sheets of a model in another size.
+pub fn read_size(b: Arc<Vec<u8>>, step: Step) -> Result<Pattern, String> {
+    let work = std::thread::Builder::new().stack_size(256 << 20).spawn(move || from_mdl(b.to_vec(), "", Some(step)));
+    work.map_err(|e| e.to_string())?.join().unwrap_or_else(|_| Err("the model is damaged.".into()))
+}
+
+fn from_mdl(b: Vec<u8>, name: &str, size: Option<Step>) -> Result<Pattern, String> {
     let m = Model::parse(&b)?;
-    let mut i = Import { m: &m, r: Resolver::new(&m), p: Pattern::new(name), failed: BTreeMap::new() };
+    let mut i = Import { m: &m, r: size.map_or_else(|| Resolver::new(&m), |s| Resolver::at(&m, s)), p: Pattern::new(name), failed: BTreeMap::new() };
     let (mut moved, mut gaps) = (0.0f64, Vec::new());
 
     let model = m.of_kind("Mod").next().map(|(k, _)| k);
@@ -198,7 +204,7 @@ fn from_mdl(b: Vec<u8>, name: &str) -> Result<Pattern, String> {
         notes.push("WARNING: this file looks cut short. Sheets and lines may be missing. Get a complete copy before you work on it.".into());
     }
     for (kinds, text) in [
-        (&["Loi"][..], "Grading: kept, not editable yet"),
+        (&["Loi"][..], "Grading: press F9 to see all sizes"),
         (&["VCout", "Fini", "Dec"], "Seam allowances: kept, not shown yet"),
         (&["ArtP", "Var"], "Variants: kept, not editable yet"),
         (&["Mes", "Cit", "Bar", "Ligne", "Ev"], "Measurements: kept, not shown yet"),

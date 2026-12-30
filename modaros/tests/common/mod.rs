@@ -13,6 +13,8 @@ pub struct Mdl {
 pub enum V<'a> {
     S(&'a str),
     I(i32),
+    /// A plain whole number.
+    N1(i32),
     F(f32),
     L(&'a [i32]),
     G(&'a [f32]),
@@ -57,7 +59,7 @@ impl Mdl {
                 self.b.extend(n.to_le_bytes());
                 for (x, n) in f.iter().zip(&names) {
                     self.b.extend(n.to_le_bytes());
-                    self.b.extend(match x.1 { S(_) => [2, 2], I(_) => [3, 4], F(_) => [1, 4], L(_) => [0xFD, 4], G(_) => [0xFF, 4], N(_) => [0xFC, 4] });
+                    self.b.extend(match x.1 { S(_) => [2, 2], I(_) => [3, 4], N1(_) => [4, 4], F(_) => [1, 4], L(_) => [0xFD, 4], G(_) => [0xFF, 4], N(_) => [0xFC, 4] });
                 }
                 self.layouts.push(key);
                 self.layouts.len()
@@ -67,7 +69,7 @@ impl Mdl {
         for x in f {
             match x.1 {
                 S(s) => { let k = self.sym(s); self.b.extend(k.to_le_bytes()) }
-                I(i) => self.b.extend(i.to_le_bytes()),
+                I(i) | N1(i) => self.b.extend(i.to_le_bytes()),
                 F(v) => self.b.extend(v.to_le_bytes()),
                 L(l) | N(l) => self.b.extend((l.len() as u32 * 4).to_le_bytes()),
                 G(l) => self.b.extend((l.len() as u32 * 4).to_le_bytes()),
@@ -117,4 +119,70 @@ pub fn square() -> Mdl {
     m.rec("Zzz", &[("cur", I(1))]);
     m.rec("Chp", &[("ch", S("SQ")), ("nom", S("#nom")), ("ref", I(pc))]);
     m
+}
+
+/// A 100 x 50 piece in sizes S, M (base), L and XL. The right side moves 10 mm per size in x; the top
+/// is a curve through a point without a rule. Returns the corners and the curve point.
+pub fn graded() -> (Mdl, [i32; 4], i32) {
+    let mut m = Mdl::new();
+    let t = m.rec("TEvol", &[("nt", S("Grading"))]);
+    for (name, n) in [("S", -1), ("M", 0), ("L", 1), ("XL", 2)] {
+        m.rec("Ech", &[("TEvol", I(t)), ("d", N1(1)), ("n", N1(n)), ("nm", S(name))]);
+    }
+    let sy = m.rec("SyEv", &[("TEvol", L(&[t]))]);
+    let md = m.rec("Mod", &[("SyEv", I(sy)), ("cur", N1(1))]);
+    let g = m.rec("Geom", &[("Mod", I(md)), ("SyEv", I(sy))]);
+    let ends = [-1, 2].map(|n| {
+        let s = m.rec("TlS", &[("TEvol", I(t)), ("d", N1(1)), ("n", N1(n))]);
+        m.rec("Tail", &[("TlS", L(&[s]))])
+    });
+    let pt = |m: &mut Mdl, x: f32, y: f32, by: Option<f32>| {
+        let rule = by.map(|b| {
+            let r = m.rec("Reg", &[("y", G(&[0., 0.])), ("x", G(&[-b, 2. * b])), ("Tail", L(&ends))]);
+            m.rec("Loi", &[("Reg", I(r)), ("m", S("rule"))])
+        });
+        let rules: Vec<i32> = rule.into_iter().collect();
+        m.rec("Lieu", &[("Loi", L(&rules)), ("Geom", I(g)), ("m", S("base")), ("x", F(x)), ("y", F(y))])
+    };
+    let p = [(0., 0., 0.), (100., 0., 10.), (100., 50., 10.), (0., 50., 0.)].map(|(x, y, b)| pt(&mut m, x, y, Some(b)));
+    let mid = pt(&mut m, 50., 60., None);
+    let pc = m.rec("Piec", &[("Geom", I(g)), ("m", S("base"))]);
+    let c = m.rec("Cont", &[("Piec", I(pc)), ("ferme", N1(1))]);
+    for i in 0..4 {
+        let (a, b) = (p[i], p[(i + 1) % 4]);
+        let sc = if i == 2 { m.rec("Sc", &[("Lieu", L(&[a, mid, b])), ("car", N(&[1, 0, 1]))]) } else { m.rec("Sc", &[("Lieu", L(&[a, b])), ("car", N(&[1, 1]))]) };
+        let l = m.rec("Crb", &[("Geom", I(g)), ("Sc", I(sc)), ("m", S("base"))]);
+        m.rec("Mrg", &[("Cont", I(c)), ("d", I(0)), ("f", I(l)), ("ld", I(a)), ("lf", I(b))]);
+    }
+    m.rec("Chp", &[("ch", S("SQ")), ("nom", S("#nom")), ("ref", I(pc))]);
+    let all: Vec<i32> = p.into_iter().chain([mid]).collect();
+    m.rec("NId", &[("id", N(&[1, 2, 3, 4, 5])), ("ref", L(&all))]);
+    (m, p, mid)
+}
+
+/// A line whose first point has one rule for the size and one for the length of leg.
+pub fn graded_two() -> (Mdl, i32, i32) {
+    let mut m = Mdl::new();
+    let t = ["Size", "Leg"].map(|n| m.rec("TEvol", &[("nt", S(n))]));
+    for t in t {
+        for (name, n) in [("a", 0), ("b", 1)] {
+            m.rec("Ech", &[("TEvol", I(t)), ("d", N1(1)), ("n", N1(n)), ("nm", S(name))]);
+        }
+    }
+    let sy = m.rec("SyEv", &[("TEvol", L(&t))]);
+    let md = m.rec("Mod", &[("SyEv", I(sy)), ("cur", N1(1))]);
+    let g = m.rec("Geom", &[("Mod", I(md)), ("SyEv", I(sy))]);
+    let s = t.map(|t| [0, 1].map(|n| m.rec("TlS", &[("TEvol", I(t)), ("d", N1(1)), ("n", N1(n))])));
+    let rule = |m: &mut Mdl, marks: [[i32; 2]; 2], x: f32, y: f32| {
+        let tails = marks.map(|k| m.rec("Tail", &[("TlS", L(&k))]));
+        let r = m.rec("Reg", &[("y", G(&[0., y])), ("x", G(&[0., x])), ("Tail", L(&tails))]);
+        m.rec("Loi", &[("Reg", I(r)), ("m", S("rule"))])
+    };
+    let a = rule(&mut m, [[s[0][0], s[1][0]], [s[0][1], s[1][0]]], 4., 0.);
+    let b = rule(&mut m, [[s[0][0], s[1][0]], [s[0][0], s[1][1]]], 0., 9.);
+    let p = [(0., vec![a, b]), (50., vec![])].map(|(x, l)| m.rec("Lieu", &[("Loi", L(&l)), ("Geom", I(g)), ("m", S("base")), ("x", F(x)), ("y", F(0.))]));
+    let sc = m.rec("Sc", &[("Lieu", L(&p)), ("car", N(&[1, 1]))]);
+    m.rec("Crb", &[("Geom", I(g)), ("Sc", I(sc)), ("m", S("base"))]);
+    m.rec("NId", &[("id", N(&[1, 2])), ("ref", L(&p))]);
+    (m, p[0], p[1])
 }

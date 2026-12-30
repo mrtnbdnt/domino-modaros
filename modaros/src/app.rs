@@ -3,6 +3,7 @@
 use crate::catalog::{is_ready, Catalog, Command, Entry, Shortcut};
 use crate::edit::Picked;
 use crate::geom::{BBox, Pt};
+use crate::grade::{self, Axis, Move};
 use crate::layout::Bars;
 use crate::model::{History, Id, Pattern, Sheet, MARGIN};
 use crate::{file, import};
@@ -183,6 +184,10 @@ pub enum Tool {
     Arrange(Option<Pt>),
     /// Moving points.
     Reshape,
+    /// The grading table of a point.
+    Grade,
+    /// Copying the grading of one point to others; holds the first.
+    Equate(Option<Picked>),
 }
 
 /// What is shown on the sheets.
@@ -194,6 +199,26 @@ pub struct Show {
     pub grid: bool,
     pub ruler: bool,
     pub layer_colors: bool,
+}
+
+/// The grading table on view.
+pub struct Table {
+    pub axis: Axis,
+    pub point: Picked,
+    /// Typed x and y for each size of the axis.
+    pub cells: Vec<[String; 2]>,
+    /// The point had no rule and follows its neighbours.
+    pub follows: bool,
+}
+
+type KnownSizes = (std::sync::Arc<Vec<u8>>, i64, Vec<Axis>);
+
+/// All sizes of the model, worked out for the Nest.
+pub struct Nest {
+    of: std::sync::Arc<Vec<u8>>,
+    pub axis: Axis,
+    /// Sheets by their record, for each size of the axis.
+    pub sheets: Vec<BTreeMap<i64, Sheet>>,
 }
 
 /// A name being typed in.
@@ -236,6 +261,16 @@ pub struct App {
     pub picked: Option<Picked>,
     /// Where on the desk a drag of the picked point began.
     pub drag: Option<Pt>,
+    pub table: Option<Table>,
+    /// Nest: every size is drawn.
+    pub nest_on: bool,
+    /// Only this size, by name.
+    pub nest_one: Option<String>,
+    /// The last answer of `sizes`, with the model and sheet it was for.
+    known_sizes: std::cell::RefCell<Option<KnownSizes>>,
+    /// Which axis of sizes is on view.
+    pub axis: usize,
+    pub nest: Option<Nest>,
     /// The typed X and Y distances.
     pub by: [String; 2],
     pub quitting: bool,
@@ -304,8 +339,28 @@ fn action(id: &str) -> Option<Act> {
             a.fit_all();
         },
         "COM_RESHAPE" => |a| {
+            a.table = None;
             a.tool = Tool::Reshape;
             a.help = "Drag a point to its new place, or click it and type the distance".into();
+        },
+        "COM_GRAD_CL" => |a| {
+            if a.sizes().is_empty() {
+                a.help = "This sheet has no sizes".into();
+            } else {
+                a.tool = Tool::Grade;
+                a.help = "Click a point to see how it moves in each size".into();
+            }
+        },
+        "COM_REPORT_REGLE_XY" => |a| {
+            a.table = None;
+            a.tool = Tool::Equate(None);
+            a.help = "Click the point to copy the grading from".into();
+        },
+        "COM_PLANCHE" => |a| {
+            let none = a.sizes().is_empty();
+            a.nest_on = !a.nest_on && !none;
+            a.nest_one = None;
+            a.help = if none { "This sheet has no sizes" } else if a.nest_on { "All sizes are shown. F9 hides them" } else { "" }.into();
         },
         "COM_COPIE_FEUIL" => |a| {
             let ids = a.target();
@@ -447,6 +502,12 @@ impl App {
             rename: None,
             picked: None,
             drag: None,
+            table: None,
+            nest_on: false,
+            nest_one: None,
+            known_sizes: Default::default(),
+            axis: 0,
+            nest: None,
             by: Default::default(),
             quitting: false,
             ask,
@@ -527,6 +588,7 @@ impl App {
             "COM_AFF_CRAN" => self.show.notches,
             "COM_AFF_CARTOUCHE" => self.show.titles,
             "COM_GRILLE" => self.show.grid,
+            "COM_PLANCHE" => self.nest_on,
             "COM_ECHELLE" => self.show.ruler,
             "COM_AFF_COULEUR_PLANS" => self.show.layer_colors,
             "COM_AUTOSAVE" => self.autosave,
@@ -620,6 +682,7 @@ impl App {
         if self.picked.is_some_and(|k| self.pattern().position(k).is_none()) {
             self.picked = None;
         }
+        self.read_table();
         // The current sheet is always one that can be seen.
         let current = self.pattern().current;
         if let Some(first) = self.only.as_ref().filter(|o| !current.is_some_and(|c| o.contains(&c))).and_then(|o| o.last().copied()) {
@@ -655,6 +718,10 @@ impl App {
         self.rename = None;
         self.picked = None;
         self.drag = None;
+        self.table = None;
+        self.nest = None;
+        self.nest_one = None;
+        self.axis = 0;
         self.tool = Tool::Select;
         file::clear_recovery(&self.recovery);
         self.fit_all();
@@ -816,6 +883,19 @@ impl App {
             Tool::Reshape => {
                 self.pick(at, on);
             }
+            Tool::Grade => {
+                let found = self.pick(at, on);
+                self.table = None;
+                if found {
+                    self.help = "Type how far the point moves in each size, then press Apply".into();
+                    self.read_table();
+                }
+            }
+            Tool::Equate(from) => {
+                if self.pick(at, on) {
+                    self.equate(from);
+                }
+            }
         }
     }
 
@@ -873,8 +953,132 @@ impl App {
         self.tidy();
     }
 
+    /// The size axes of the current sheet.
+    pub fn sizes(&self) -> Vec<Axis> {
+        let (Some(k), Some(s)) = (self.current_sheet().and_then(|s| s.from), &self.pattern().source) else { return Vec::new() };
+        let mut known = self.known_sizes.borrow_mut();
+        if let Some((_, _, all)) = known.as_ref().filter(|(b, of, _)| std::sync::Arc::ptr_eq(b, &s.bytes) && *of == k) {
+            return all.clone();
+        }
+        let all = grade::axes(&s.bytes, Some(k));
+        *known = Some((s.bytes.clone(), k, all.clone()));
+        all
+    }
+
+    fn axis_now(&self) -> Option<Axis> {
+        let all = self.sizes();
+        all.get(self.axis).or(all.first()).cloned()
+    }
+
+    /// Fills the grading table for the picked point.
+    pub fn read_table(&mut self) {
+        self.table = None;
+        if self.tool != Tool::Grade {
+            return;
+        }
+        let Some((point, axis)) = self.picked.zip(self.axis_now()) else { return };
+        match self.pattern().record(point).and_then(|(b, k)| grade::rule(&b, k, &axis)) {
+            Ok(r) => {
+                let text = |v: f64| {
+                    let v = v / self.unit.read("1").unwrap_or(1.0);
+                    let t = format!("{v:.3}");
+                    let t = t.trim_end_matches('0').trim_end_matches('.');
+                    if t == "-0" { "0".to_string() } else { t.to_string() }
+                };
+                let follows = r.is_none();
+                let cells = match r {
+                    Some(m) => m.iter().map(|m| [text(m.x), text(m.y)]).collect(),
+                    None => vec![["0".into(), "0".into()]; axis.sizes.len()],
+                };
+                self.table = Some(Table { axis, point, cells, follows });
+            }
+            Err(e) => self.help = e,
+        }
+    }
+
+    /// Writes the typed grading table into the model.
+    pub fn apply_table(&mut self) {
+        let Some(t) = &self.table else { return };
+        let (axis, point) = (t.axis.clone(), t.point);
+        // A number nobody touched keeps all its decimals.
+        let old = self.pattern().record(point).and_then(|(b, k)| grade::rule(&b, k, &axis)).ok().flatten();
+        let mut moves = Vec::new();
+        for (n, (c, z)) in t.cells.iter().zip(&axis.sizes).enumerate() {
+            let (Some(mut x), Some(mut y)) = (self.unit.read(&c[0]), self.unit.read(&c[1])) else {
+                self.help = format!("Size {}: type a number, for example 12.5 or -3", z.name);
+                return;
+            };
+            if let Some(o) = old.as_ref().and_then(|o| o.get(n)) {
+                let near = 0.00051 * self.unit.read("1").unwrap_or(1.0);
+                x = if (x - o.x).abs() < near { o.x } else { x };
+                y = if (y - o.y).abs() < near { o.y } else { y };
+            }
+            moves.push(Move { step: z.step, x, y });
+        }
+        if old.as_ref() == Some(&moves) {
+            self.help = "Nothing was changed".into();
+            return;
+        }
+        self.grade_point(point, &axis, &moves);
+    }
+
+    fn grade_point(&mut self, point: Picked, axis: &Axis, moves: &[Move]) {
+        let said = match self.history.try_edit("Grading", |p| p.set_grading(point, axis, moves)) {
+            Ok(p) => {
+                self.picked = Some(p);
+                "Grading changed".into()
+            }
+            Err(e) => e,
+        };
+        self.tidy();
+        self.help = said;
+    }
+
+    fn equate(&mut self, from: Option<Picked>) {
+        let Some((to, axis)) = self.picked.zip(self.axis_now()) else {
+            self.help = "This sheet has no sizes".into();
+            return;
+        };
+        let read = |k: Picked| self.pattern().record(k).and_then(|(b, k)| grade::rule(&b, k, &axis));
+        let Some(from) = from else {
+            let r = read(to);
+            self.help = match r {
+                Ok(Some(_)) => {
+                    self.tool = Tool::Equate(Some(to));
+                    "Now click the point that should move the same way".into()
+                }
+                Ok(None) => "This point has no grading of its own. Choose another".into(),
+                Err(e) => e,
+            };
+            return;
+        };
+        let r = read(from);
+        self.tool = Tool::Equate(None);
+        match r {
+            Ok(Some(m)) => self.grade_point(to, &axis, &m),
+            Ok(None) => {}
+            Err(e) => self.help = e,
+        }
+    }
+
+    /// Works the sizes out again when the model has changed.
+    pub fn refresh_nest(&mut self) {
+        if !self.nest_on {
+            self.nest = None;
+            return;
+        }
+        let Some((axis, src)) = self.axis_now().zip(self.pattern().source.as_ref().map(|s| s.bytes.clone())) else { return };
+        if self.nest.as_ref().is_some_and(|n| std::sync::Arc::ptr_eq(&n.of, &src) && n.axis == axis) {
+            return;
+        }
+        let work: Vec<_> = axis.sizes.iter().map(|z| (src.clone(), axis.step(z))).map(|(b, s)| std::thread::spawn(move || import::read_size(b, s))).collect();
+        let sheets = work.into_iter().map(|w| w.join().ok().and_then(Result::ok).map_or_else(BTreeMap::new, |p| p.sheets.into_iter().filter_map(|s| Some((s.from?, s))).collect())).collect();
+        self.nest = Some(Nest { of: src, axis, sheets });
+    }
+
     /// Esc: puts the tool away.
     pub fn stop_tool(&mut self) {
+        self.table = None;
         self.picked = None;
         self.drag = None;
         self.tool = Tool::Select;

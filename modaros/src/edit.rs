@@ -3,6 +3,7 @@
 //! are changed directly.
 
 use crate::geom::Pt;
+use crate::grade::{self, Axis, Move};
 use crate::import;
 use crate::model::*;
 use crate::store::Store;
@@ -56,6 +57,11 @@ impl Pattern {
     /// Changes the records of the model and works its sheets out again. On an error the pattern
     /// must be thrown away; `History::try_edit` does that.
     pub fn edit_model(&mut self, f: impl FnOnce(&mut Store) -> Result<(), String>) -> Result<(), String> {
+        self.edit_records(f).map(|_| ())
+    }
+
+    /// The same, and tells the new numbers of the records.
+    pub fn edit_records(&mut self, f: impl FnOnce(&mut Store) -> Result<(), String>) -> Result<Store, String> {
         let src = self.source.clone().filter(|_| self.is_model()).ok_or("This sheet has no model behind it")?;
         let mut s = Store::parse(&src.bytes)?;
         f(&mut s)?;
@@ -68,7 +74,9 @@ impl Pattern {
         let mut new: HashMap<i64, Sheet> = fresh.sheets.into_iter().filter_map(|s| Some((s.from?, s))).collect();
         for n in 0..self.sheets.len() {
             let Some(from) = self.sheets[n].from else { continue };
+            let from = s.now(from).ok_or("The sheet is gone from the model")?;
             let sheet = new.remove(&from).ok_or_else(|| format!("Not possible: the outline of {} would no longer close", self.sheets[n].name))?;
+            self.sheets[n].from = Some(from);
             let mut objects = sheet.objects;
             for o in &mut objects {
                 o.id = self.new_id();
@@ -84,7 +92,7 @@ impl Pattern {
             old.bytes = Arc::clone(&fresh.bytes);
             old.not_understood = fresh.not_understood;
         }
-        Ok(())
+        Ok(s)
     }
 
     /// Finds the records behind the sheets of a file saved by Modaros 0.1, which did not note them.
@@ -142,6 +150,23 @@ impl Pattern {
             }
         }
         best.map(|(_, at)| Picked { sheet, at })
+    }
+
+    /// Bytes of the model and the record behind a picked point.
+    pub fn record(&self, p: Picked) -> Result<(Arc<Vec<u8>>, i64), String> {
+        match (p.at, &self.source) {
+            (At::Rec(k), Some(s)) if self.is_model() => Ok((s.bytes.clone(), k)),
+            _ => Err("Only sheets of an opened model have sizes".into()),
+        }
+    }
+
+    /// Gives a point the moves, and returns the point: new records push later ones along, so it may
+    /// have a new number.
+    pub fn set_grading(&mut self, p: Picked, axis: &Axis, moves: &[Move]) -> Result<Picked, String> {
+        let (_, k) = self.record(p)?;
+        let s = self.edit_records(|s| grade::set_rule(s, k, axis, moves))?;
+        let k = s.now(k).ok_or("The point is gone")?;
+        Ok(Picked { at: At::Rec(k), ..p })
     }
 
     pub fn move_point(&mut self, p: Picked, by: Pt) -> Result<(), String> {

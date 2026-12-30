@@ -20,6 +20,8 @@ pub struct Store {
     layouts: Vec<Layout>,
     /// Place in `items` of each record, by record number. Number 0 is not used.
     at: Vec<usize>,
+    /// The number each record had when the file was read; 0 for a new one.
+    was: Vec<i64>,
 }
 
 const SHORT: &str = "the model file is cut short";
@@ -41,7 +43,7 @@ fn is_link(t: u8, size: u8) -> bool {
 
 impl Store {
     pub fn parse(b: &[u8]) -> Result<Store, String> {
-        let mut s = Store { items: Vec::new(), syms: vec![String::new()], layouts: vec![Layout { name: 0, fields: Vec::new() }], at: vec![usize::MAX] };
+        let mut s = Store { items: Vec::new(), syms: vec![String::new()], layouts: vec![Layout { name: 0, fields: Vec::new() }], at: vec![usize::MAX], was: vec![0] };
         let mut i = 0;
         while i + 2 <= b.len() {
             let from = i;
@@ -74,6 +76,7 @@ impl Store {
                 let n = u32::from_le_bytes([v[0], v[1], v[2], v[3]]) as usize;
                 *v = take(b, &mut i, n)?.to_vec();
             }
+            s.was.push(s.at.len() as i64);
             s.at.push(s.items.len());
             s.items.push(Item::Rec { layout, vals });
         }
@@ -217,31 +220,43 @@ impl Store {
         out
     }
 
-    /// Adds a copy of record `k` behind all others but in front of the closing `NId`, and returns its number.
-    pub fn add_like(&mut self, k: i64) -> Result<i64, String> {
-        self.rec(k).ok_or_else(|| format!("the model has no record {k}"))?;
-        let copy = self.items[self.at[k as usize]].clone();
-        let last = self.last() as i64;
-        let end = (self.kind(last) == "NId").then_some(last);
-        let new = end.unwrap_or(last + 1);
-        let place = self.at.get(new as usize).copied().unwrap_or(self.items.len());
-        self.items.insert(place, copy);
-        self.at.insert(new as usize, place);
-        self.at[new as usize + 1..].iter_mut().for_each(|a| *a += 1);
-        if end.is_some() {
-            self.renumber(|n| Some(if n >= new { n + 1 } else { n }));
-            let list = new + 1;
-            // Every point, line and direction has a line in the list; the numbers in `id` say who made what.
-            let listed = self.ints(list, "ref").contains(&k);
-            if listed && self.has(list, "id") {
-                let (mut refs, mut ids) = (self.ints(list, "ref"), self.ints(list, "id"));
-                ids.push(ids.iter().max().copied().unwrap_or(0) + 1);
-                refs.push(new);
-                self.set_ints(list, "ref", &refs)?;
-                self.set_ints(list, "id", &ids)?;
-            }
+    /// How many links point at the record itself or a later one. Real files have next to none.
+    pub fn forward_links(&self) -> usize {
+        (1..=self.last() as i64)
+            .filter_map(|n| self.rec(n).map(|r| (n, r)))
+            .flat_map(|(n, (l, v))| l.fields.iter().zip(v).filter(|(f, _)| is_link(f.1, f.2)).flat_map(move |(_, v)| v.chunks_exact(4).filter(move |c| whole(c, 4) >= n)))
+            .count()
+    }
+
+    /// The number a record has now, given its number when the file was read.
+    pub fn now(&self, was: i64) -> Option<i64> {
+        self.was.iter().position(|&w| w == was && w > 0).map(|k| k as i64)
+    }
+
+    /// Adds a copy of record `k` just in front of record `before`, takes over that number and returns it.
+    /// Records in these files only point back to earlier ones, so a new one must stand before
+    /// whatever will use it, and its pattern `k` must stand before it.
+    pub fn add_like(&mut self, k: i64, before: i64) -> Result<i64, String> {
+        if self.rec(k).is_none() || self.rec(before).is_none() || k >= before {
+            return Err("The model has no earlier record to make this one like".into());
         }
-        Ok(new)
+        let copy = self.items[self.at[k as usize]].clone();
+        let place = self.at[before as usize];
+        self.items.insert(place, copy);
+        self.renumber(|n| Some(if n >= before { n + 1 } else { n }));
+        self.at.insert(before as usize, place);
+        self.at[before as usize + 1..].iter_mut().for_each(|a| *a += 1);
+        self.was.insert(before as usize, 0);
+        // Every point, line and direction has a line in the closing list.
+        let list = self.last() as i64;
+        if self.kind(list) == "NId" && self.has(list, "id") && self.ints(list, "ref").contains(&k) {
+            let (mut refs, mut ids) = (self.ints(list, "ref"), self.ints(list, "id"));
+            ids.push(ids.iter().max().copied().unwrap_or(0) + 1);
+            refs.push(before);
+            self.set_ints(list, "ref", &refs)?;
+            self.set_ints(list, "id", &ids)?;
+        }
+        Ok(before)
     }
 
     /// Takes a record out. It must not be in use. All later records move up by one number.
@@ -260,6 +275,7 @@ impl Store {
             self.set_ints(list, "ref", &keep.iter().map(|&n| refs[n]).collect::<Vec<_>>())?;
         }
         let place = self.at.remove(k as usize);
+        self.was.remove(k as usize);
         self.items.remove(place);
         self.at[k as usize..].iter_mut().for_each(|a| *a -= 1);
         self.renumber(|n| if n == k { None } else { Some(n - i64::from(n > k)) });

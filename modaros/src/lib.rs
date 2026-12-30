@@ -3,6 +3,7 @@ pub mod app;
 pub mod catalog;
 pub mod dxf;
 pub mod edit;
+pub mod grade;
 pub mod file;
 pub mod geom;
 pub mod glyph;

@@ -24,6 +24,7 @@ fn sheet_at(app: &App, p: Pos2) -> Option<Id> {
 }
 
 pub fn show(app: &mut App, ui: &mut Ui, z: &Zones) {
+    app.refresh_nest();
     let d = z.desk;
     let resp = ui.interact(d, ui.id().with("desk"), Sense::click_and_drag());
     if resp.dragged_by(PointerButton::Middle) || (resp.dragged_by(PointerButton::Primary) && ui.input(|i| i.key_down(egui::Key::Space))) {
@@ -52,6 +53,7 @@ pub fn show(app: &mut App, ui: &mut Ui, z: &Zones) {
         if r.intersects(d) {
             draw_sheet(app, &p, s, r);
         }
+        draw_sizes(app, &p, s);
         if let Some(v) = moving.filter(|_| app.selected.contains(&s.id)) {
             let by = vec2((v.x * app.view.scale) as f32, (-v.y * app.view.scale) as f32);
             p.rect_stroke(r.translate(by), 2.0, Stroke::new(1.5, theme::ACCENT), StrokeKind::Inside);
@@ -59,6 +61,9 @@ pub fn show(app: &mut App, ui: &mut Ui, z: &Zones) {
     }
     p.rect_stroke(d, 4.0, Stroke::new(1.0, Color32::from_white_alpha(50)), StrokeKind::Outside);
 
+    if matches!(app.tool, Tool::Grade | Tool::Equate(_)) {
+        picked(app, &p, None);
+    }
     if app.tool == Tool::Reshape {
         picked(app, &p, mouse.or(ui.input(|i| i.pointer.latest_pos())));
         let panning = ui.input(|i| i.key_down(egui::Key::Space));
@@ -100,6 +105,26 @@ pub fn show(app: &mut App, ui: &mut Ui, z: &Zones) {
     } else if resp.clicked() {
         if let Some(m) = resp.interact_pointer_pos() {
             app.click(app.view.to_model(d, m), sheet_at(app, m));
+        }
+    }
+}
+
+/// The other sizes of a sheet, drawn over the base size.
+fn draw_sizes(app: &App, p: &Painter, s: &Sheet) {
+    let Some((n, from)) = app.nest.as_ref().zip(s.from) else { return };
+    for (k, (z, sheets)) in n.axis.sizes.iter().zip(&n.sheets).enumerate() {
+        if z.step == 0.0 || app.nest_one.as_ref().is_some_and(|o| *o != z.name) {
+            continue;
+        }
+        let st = Stroke::new(1.0, super::bars::size_color(k, n.axis.sizes.len()));
+        for o in sheets.get(&from).iter().flat_map(|q| &q.objects) {
+            let Drawn::Line { pts, closed } = &o.shape else { continue };
+            let mut pts = pts.clone();
+            if *closed {
+                pts.extend(pts.first().copied());
+            }
+            let dense = smooth(&pts).0;
+            p.add(Shape::line(dense.iter().map(|&q| app.view.to_screen(app.desk, s.to_desk(q))).collect(), st));
         }
     }
 }
@@ -151,7 +176,7 @@ fn draw_sheet(app: &App, p: &Painter, s: &Sheet, r: Rect) {
                 inside.add(Shape::line(path.iter().map(|&q| at(q)).collect(), Stroke::new(1.2, c)));
                 let marks = marked(&pts.iter().map(|q| at(q.at)).collect::<Vec<_>>());
                 for (q, mark) in pts.iter().zip(marks) {
-                    let movable = app.tool == Tool::Reshape && (q.rec.is_some() || s.from.is_none());
+                    let movable = matches!(app.tool, Tool::Reshape | Tool::Grade | Tool::Equate(_)) && (q.rec.is_some() || s.from.is_none());
                     if movable {
                         inside.rect_filled(Rect::from_center_size(at(q.at), vec2(5.0, 5.0)), 0.0, if q.corner { theme::ACCENT } else { theme::RED });
                         continue;

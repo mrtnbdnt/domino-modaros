@@ -98,6 +98,8 @@ const READY: &[&str] = &[
     "COM_VISU_MENUS_DETACHES", "COM_FLIPICO", "COM_Help_desactive", "COM_State_desactive", "COM_Help_on_top", "COM_State_on_top", "COM_INFO_COPYRIGHT",
     // F3
     "COM_RESHAPE",
+    // F6
+    "COM_GRAD_CL", "COM_PLANCHE", "COM_REPORT_REGLE_XY",
     // Buttons under the tool column
     "COM_ZOOMENLARGER", "COM_ZOOMREDUCER", "COM_MAGNIFY",
 ];

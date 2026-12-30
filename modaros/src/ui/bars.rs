@@ -54,6 +54,8 @@ pub fn show(app: &mut App, ui: &mut Ui, z: &Zones) -> Chosen {
         let icon = match app.tool {
             Tool::ZoomBox => "zoom_box",
             Tool::Reshape => "COM_RESHAPE",
+            Tool::Grade => "COM_GRAD_CL",
+            Tool::Equate(_) => "COM_REPORT_REGLE_XY",
             _ => "hand",
         };
         glyph::paint(&p, z.active.shrink(6.0), icon);
@@ -160,7 +162,8 @@ pub fn windows(app: &mut App, ctx: &egui::Context) {
             app.finish_rename();
         }
     }
-    if app.picked.is_some() && app.drag.is_none() {
+    sizes(app, ctx);
+    if app.tool == Tool::Reshape && app.picked.is_some() && app.drag.is_none() {
         let (mut ok, unit) = (false, app.unit.name());
         egui::Window::new("Move point").collapsible(false).resizable(false).anchor(Align2::LEFT_TOP, app.desk.left_top().to_vec2() + egui::vec2(8.0, 8.0)).show(ctx, |ui| {
             ui.horizontal(|ui| {
@@ -201,5 +204,82 @@ pub fn windows(app: &mut App, ctx: &egui::Context) {
         if close {
             app.notes.clear();
         }
+    }
+}
+
+/// The colour of size `n` of `all`: blue for the smallest, through green, to red for the largest.
+pub fn size_color(n: usize, all: usize) -> Color32 {
+    let t = n as f32 / all.saturating_sub(1).max(1) as f32;
+    egui::ecolor::Hsva::new(0.6 * (1.0 - t), 0.65, 1.0, 1.0).into()
+}
+
+/// The list of sizes beside the Nest, and the grading table.
+fn sizes(app: &mut App, ctx: &egui::Context) {
+    if !app.nest_on && app.table.is_none() {
+        return;
+    }
+    let all = app.sizes();
+    if let Some(axis) = all.get(app.axis).or(all.first()).filter(|_| app.nest_on) {
+        egui::Window::new("Sizes").resizable(false).pivot(Align2::RIGHT_TOP).default_pos(app.desk.right_top() + egui::vec2(-8.0, 8.0)).show(ctx, |ui| {
+            axis_choice(app, ui, &all);
+            egui::ScrollArea::vertical().max_height((app.desk.height() - 120.0).max(80.0)).show(ui, |ui| {
+                if ui.selectable_label(app.nest_one.is_none(), "All sizes").clicked() {
+                    app.nest_one = None;
+                }
+                for (n, z) in axis.sizes.iter().enumerate() {
+                    let base = z.step == 0.0;
+                    let name = if base { format!("{} (base)", z.name) } else { z.name.clone() };
+                    let c = if base { theme::TEXT } else { size_color(n, axis.sizes.len()) };
+                    let on = app.nest_one.as_ref() == Some(&z.name);
+                    if ui.selectable_label(on, egui::RichText::new(name).color(c)).clicked() {
+                        app.nest_one = (!on).then(|| z.name.clone());
+                    }
+                }
+            });
+        });
+    }
+    let Some(mut t) = app.table.take() else { return };
+    let (mut apply, unit, before) = (false, app.unit.name(), app.axis);
+    egui::Window::new("Grading of the point").collapsible(false).resizable(false).default_pos(app.desk.left_top() + egui::vec2(8.0, 8.0)).show(ctx, |ui| {
+        axis_choice(app, ui, &all);
+        if t.follows {
+            ui.label("This point has no grading of its own:\nit follows its neighbours.");
+        }
+        egui::ScrollArea::vertical().max_height((app.desk.height() - 160.0).max(80.0)).show(ui, |ui| {
+            egui::Grid::new("grading").num_columns(3).show(ui, |ui| {
+                ui.label("Size");
+                ui.label(format!("X ({unit})"));
+                ui.label(format!("Y ({unit})"));
+                ui.end_row();
+                for (z, c) in t.axis.sizes.iter().zip(&mut t.cells) {
+                    let base = z.step == 0.0;
+                    ui.label(if base { format!("{} (base)", z.name) } else { z.name.clone() });
+                    for v in c {
+                        ui.add_enabled(!base, egui::TextEdit::singleline(v).desired_width(70.0));
+                    }
+                    ui.end_row();
+                }
+            });
+        });
+        apply = ui.button("Apply").clicked();
+    });
+    app.table = Some(t);
+    if app.axis != before {
+        app.read_table();
+    } else if apply {
+        app.apply_table();
+    }
+}
+
+fn axis_choice(app: &mut App, ui: &mut Ui, all: &[crate::grade::Axis]) {
+    if all.len() > 1 {
+        ui.horizontal(|ui| {
+            for (n, a) in all.iter().enumerate() {
+                if ui.selectable_label(n == app.axis.min(all.len() - 1), &a.name).clicked() {
+                    app.axis = n;
+                    app.nest_one = None;
+                }
+            }
+        });
     }
 }

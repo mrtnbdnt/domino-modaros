@@ -36,16 +36,20 @@ fn one_number_changes_and_nothing_else() {
 }
 
 #[test]
-fn new_record_stands_before_the_closing_list_and_is_in_it() {
+fn new_record_stands_before_its_user_and_is_in_the_closing_list() {
     let (b, p, sc) = small();
     let mut s = Store::parse(&b).unwrap();
-    let last = s.last() as i64;
-    let n = s.add_like(p[0] as i64).unwrap();
-    assert_eq!((n, s.kind(n), s.kind(n + 1)), (last, "Lieu", "NId"));
-    assert_eq!(s.ints(n + 1, "ref").last(), Some(&n));
-    assert_eq!(s.ints(n + 1, "id"), [1, 7, 3, 4, 8]);
-    assert_eq!(s.ints(sc as i64, "Lieu"), p.map(i64::from));
-    assert!(b.ends_with(&[0, 0, 0, 0]) && s.bytes().ends_with(&[0, 0, 0, 0]));
+    let (p, sc) = (p.map(i64::from), sc as i64);
+    assert!(s.add_like(sc, p[0]).is_err(), "its pattern must stand before it");
+    let n = s.add_like(p[0], sc).unwrap();
+    assert_eq!((n, s.kind(n), s.kind(sc + 1)), (sc, "Lieu", "Sc"));
+    assert_eq!((s.now(sc), s.now(p[1])), (Some(sc + 1), Some(p[1])));
+    let list = s.last() as i64;
+    assert_eq!((s.kind(list), s.ints(list, "ref").last()), ("NId", Some(&n)));
+    assert_eq!(s.ints(list, "id"), [1, 7, 3, 4, 8]);
+    assert_eq!(s.ints(sc + 1, "Lieu"), p);
+    assert_eq!(s.int(sc + 2, "Sc"), sc + 1, "links to later records moved along");
+    assert!(s.bytes().ends_with(&[0, 0, 0, 0]));
 }
 
 #[test]
