@@ -1,0 +1,64 @@
+# Domino & Modaros
+
+Two free Windows programs for garment makers:
+
+- **Domino-Marker Making** arranges pattern pieces on fabric (marker making), by hand or automatically.
+- **Modaros** opens and views garment patterns. It is an early version.
+
+## ⬇️ [Download the installer](https://github.com/ITSupULS/domino-modaros/releases/latest/download/Domino-Modaros-Setup.exe)
+
+One file installs both programs. You need 64-bit Windows 10 or 11. You do not need administrator rights.
+
+## How to install
+
+1. Click **Download the installer** above.
+2. Open `Domino-Modaros-Setup.exe` from your Downloads folder.
+3. If Windows shows **"Windows protected your PC"**, click **More info**, then **Run anyway**.
+   Windows shows this because the installer is not digitally signed.
+4. Follow the steps on the screen, then start Domino or Modaros from the desktop or the Start menu.
+
+**Don't want to install anything?** Download the
+[portable ZIP](https://github.com/ITSupULS/domino-modaros/releases/latest/download/Domino-Modaros-portable.zip),
+extract it, and open `domino.exe` or `modaros.exe`.
+
+**To update:** close both programs, then download and run the installer again.
+
+**To remove:** go to Windows **Settings → Apps**.
+
+## What they can do
+
+| | Domino | Modaros |
+|---|---|---|
+| Used for | Marker making | Viewing and arranging patterns |
+| Opens | DXF-AAMA/ASTM, `.PLX`, `.dfm` | `.MDL`, DXF-AAMA/ASTM, `.mdro` |
+| Saves | `.dfm`, `.PLX` (only markers opened from a `.PLX`), DXF, HP-GL `.plt`, PNG | `.mdro` |
+| Not ready yet | See the [Domino guide](domino/README.md#not-done-yet) | Drawing, piece, grading and measuring tools; saving `.MDL` |
+
+**Try Domino:** import the [sample shirt](domino/samples/demo-shirt-aama.dxf), then press **F9** to place all the
+pieces. Press **Ctrl+H** to see every shortcut.
+
+Check the marker before you cut fabric, and keep a copy of your original files.
+
+More detail: [Domino guide](domino/README.md) · [Modaros guide](modaros/README.md)
+
+## Problems or ideas
+
+[Open an issue](https://github.com/ITSupULS/domino-modaros/issues) and say what you did and what happened. Issues are
+public, so do not attach confidential patterns.
+
+## For developers
+
+Both programs are written in Rust. You need Rust 1.88 or newer, the Visual Studio C++ build tools and PowerShell 7.
+
+```
+git clone https://github.com/ITSupULS/domino-modaros
+cd domino-modaros
+pwsh -File domino/build-installer.ps1
+```
+
+The installer and the portable ZIP are written to `domino/dist`.
+
+---
+
+Domino and Modaros are independent projects. They are not made, approved or supported by Lectra. Diamino and Modaris
+are names of Lectra products, mentioned here only to describe file compatibility.

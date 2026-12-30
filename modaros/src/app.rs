@@ -1,0 +1,872 @@
+//! What the program knows and does. The window parts in `ui` only show it and call `run`.
+
+use crate::catalog::{is_ready, Catalog, Command, Entry, Shortcut};
+use crate::geom::{BBox, Pt};
+use crate::layout::Bars;
+use crate::model::{History, Id, Pattern, Sheet, MARGIN};
+use crate::{file, import};
+use eframe::egui::{pos2, vec2, Event, Key, Modifiers, Pos2, Rect};
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+/// Seconds between recovery copies.
+const AUTOSAVE: f64 = 120.0;
+/// Screen points per millimetre at true size, on a screen set to 96 points per inch.
+const TRUE_SIZE: f64 = 96.0 / 25.4;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Answer {
+    Save,
+    Discard,
+    Cancel,
+}
+
+/// Questions for the person at the screen. Tests answer them without opening a window.
+pub trait Ask {
+    fn save_changes(&mut self, name: &str) -> Answer;
+    fn yes_no(&mut self, text: &str) -> bool;
+    /// About work left by a crash: Save opens it, Discard deletes it, Cancel leaves it for later.
+    fn recover(&mut self, text: &str) -> Answer;
+    fn open_path(&mut self) -> Option<PathBuf>;
+    fn save_path(&mut self, name: &str) -> Option<PathBuf>;
+    fn tell(&mut self, text: &str);
+}
+
+/// Windows' own boxes.
+pub struct Boxes;
+
+impl Ask for Boxes {
+    fn save_changes(&mut self, name: &str) -> Answer {
+        let r = rfd::MessageDialog::new()
+            .set_title("Modaros")
+            .set_level(rfd::MessageLevel::Warning)
+            .set_description(format!("Save the changes to {name}?"))
+            .set_buttons(rfd::MessageButtons::YesNoCancel)
+            .show();
+        match r {
+            rfd::MessageDialogResult::Yes => Answer::Save,
+            rfd::MessageDialogResult::No => Answer::Discard,
+            _ => Answer::Cancel,
+        }
+    }
+    fn yes_no(&mut self, text: &str) -> bool {
+        rfd::MessageDialog::new().set_title("Modaros").set_description(text).set_buttons(rfd::MessageButtons::YesNo).show() == rfd::MessageDialogResult::Yes
+    }
+    fn recover(&mut self, text: &str) -> Answer {
+        let text = format!("{text}\n\nYes: open it.\nNo: delete it.\nCancel: decide later.");
+        match rfd::MessageDialog::new().set_title("Modaros").set_level(rfd::MessageLevel::Warning).set_description(text).set_buttons(rfd::MessageButtons::YesNoCancel).show() {
+            rfd::MessageDialogResult::Yes => Answer::Save,
+            rfd::MessageDialogResult::No => Answer::Discard,
+            _ => Answer::Cancel,
+        }
+    }
+    fn open_path(&mut self) -> Option<PathBuf> {
+        rfd::FileDialog::new()
+            .add_filter("Pattern files", &["mdro", "mdl", "dxf"])
+            .add_filter("Modaros pattern", &["mdro"])
+            .add_filter("Modaris model", &["mdl"])
+            .add_filter("DXF", &["dxf"])
+            .add_filter("All files", &["*"])
+            .pick_file()
+    }
+    fn save_path(&mut self, name: &str) -> Option<PathBuf> {
+        rfd::FileDialog::new().add_filter("Modaros pattern", &["mdro"]).set_file_name(format!("{name}.mdro")).save_file()
+    }
+    fn tell(&mut self, text: &str) {
+        rfd::MessageDialog::new().set_title("Modaros").set_level(rfd::MessageLevel::Warning).set_description(text).show();
+    }
+}
+
+/// The part of the desk being looked at.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct View {
+    pub center: Pt,
+    /// Screen points per millimetre.
+    pub scale: f64,
+}
+
+impl View {
+    pub fn to_screen(&self, r: Rect, p: Pt) -> Pos2 {
+        r.center() + vec2(((p.x - self.center.x) * self.scale) as f32, ((self.center.y - p.y) * self.scale) as f32)
+    }
+
+    pub fn to_model(&self, r: Rect, p: Pos2) -> Pt {
+        let d = p - r.center();
+        Pt::new(self.center.x + d.x as f64 / self.scale, self.center.y - d.y as f64 / self.scale)
+    }
+
+    /// Enlarges by `k`, keeping what is under `at` in place.
+    pub fn zoom_at(&mut self, r: Rect, at: Pos2, k: f64) {
+        let before = self.to_model(r, at);
+        self.scale = (self.scale * k).clamp(1e-4, 1e3);
+        self.center = self.center + (before - self.to_model(r, at));
+    }
+
+    /// Shows the whole box with a little space around it.
+    pub fn fit(&mut self, b: BBox, r: Rect) {
+        self.center = Pt::new((b.min.x + b.max.x) / 2.0, (b.min.y + b.max.y) / 2.0);
+        let k = (r.width() as f64 / b.width().max(1.0)).min(r.height() as f64 / b.height().max(1.0));
+        self.scale = (k * 0.95).clamp(1e-4, 1e3);
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Unit {
+    Mm,
+    Mm10,
+    Cm,
+    Inch(u32),
+    InchFraction,
+}
+
+impl Unit {
+    /// A length in mm, written in this unit.
+    pub fn show(self, mm: f64) -> String {
+        let inch = mm / 25.4;
+        match self {
+            Unit::Mm => format!("{mm:.1} mm"),
+            Unit::Mm10 => format!("{:.0} 1/10 mm", mm * 10.0),
+            Unit::Cm => format!("{:.2} cm", mm / 10.0),
+            Unit::Inch(n) => format!("{:.1} 1/{n} in", inch * n as f64),
+            Unit::InchFraction => {
+                let n = (inch.abs() * 32.0).round() as u64;
+                let (whole, mut a, mut b) = (n / 32, n % 32, 32);
+                while a > 0 && a % 2 == 0 {
+                    (a, b) = (a / 2, b / 2);
+                }
+                let sign = if inch < 0.0 && n > 0 { "-" } else { "" };
+                match (whole, a) {
+                    (w, 0) => format!("{sign}{w} in"),
+                    (0, _) => format!("{sign}{a}/{b} in"),
+                    _ => format!("{sign}{whole} {a}/{b} in"),
+                }
+            }
+        }
+    }
+}
+
+/// What a click on the desk does.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Tool {
+    Select,
+    SheetSel,
+    ZoomBox,
+    /// Moving sheets; the point is where they were picked up, on the desk.
+    Arrange(Option<Pt>),
+}
+
+/// What is shown on the sheets.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Show {
+    pub curve_points: bool,
+    pub notches: bool,
+    pub titles: bool,
+    pub grid: bool,
+    pub ruler: bool,
+    pub layer_colors: bool,
+}
+
+/// A name being typed in.
+pub struct Rename {
+    pub what: Renamed,
+    pub text: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Renamed {
+    Sheet(Id),
+    Layer(Id),
+}
+
+pub struct App {
+    pub catalog: Catalog,
+    pub history: History,
+    pub path: Option<PathBuf>,
+    pub selected: Vec<Id>,
+    /// Set by Selective Visu.: only these sheets are shown.
+    pub only: Option<Vec<Id>>,
+    pub page: u8,
+    pub tool: Tool,
+    pub view: View,
+    /// Where the desk was last drawn.
+    pub desk: Rect,
+    pub show: Show,
+    pub bars: Bars,
+    pub unit: Unit,
+    pub names_not_icons: bool,
+    pub autosave: bool,
+    /// Menus torn off into small windows, by number.
+    pub torn: Vec<usize>,
+    pub torn_shown: bool,
+    pub help: String,
+    pub notes: Vec<String>,
+    pub about: bool,
+    pub rename: Option<Rename>,
+    pub quitting: bool,
+    ask: Box<dyn Ask>,
+    recovery: PathBuf,
+    running: Option<std::fs::File>,
+    last_copy: f64,
+}
+
+type Act = fn(&mut App);
+
+/// The work behind each command. `None` for commands that are not ready.
+fn action(id: &str) -> Option<Act> {
+    Some(match id {
+        "COM_NOUVEAU_MODELE" => |a| {
+            if a.may_leave() {
+                a.replace(Pattern::new("New model"), None);
+            }
+        },
+        "COM_OPEN" => |a| {
+            if a.may_leave() {
+                if let Some(p) = a.ask.open_path() {
+                    a.open(&p);
+                }
+            }
+        },
+        "COM_INSERT_MODELE" => |a| {
+            let Some(p) = a.ask.open_path() else { return };
+            match read(&p) {
+                Ok(p) => {
+                    a.notes = notes(&p);
+                    a.change("Insert Model", |m| m.insert(p));
+                    a.fit_all();
+                }
+                Err(e) => a.ask.tell(&e),
+            }
+        },
+        "COM_DIRECTSAVE" => |a| {
+            a.save(false);
+        },
+        "COM_SAVE" => |a| {
+            a.save(true);
+        },
+        "COM_QUIT" => |a| a.quitting = a.may_leave(),
+        "COM_RENAME" => |a| {
+            if let Some(s) = a.current_sheet() {
+                a.rename = Some(Rename { what: Renamed::Sheet(s.id), text: s.name.clone() });
+            }
+        },
+        "COM_UNDO" => |a| {
+            let before = a.ids();
+            a.help = match a.history.undo() {
+                Some(l) => format!("Undone: {l}"),
+                None => "Nothing to undo".into(),
+            };
+            a.show_new(&before);
+        },
+        "COM_CREEFEUILLE" => |a| {
+            a.change("New Sheet", |p| {
+                p.add_sheet("");
+                let n = p.sheets.len();
+                if let Some(s) = p.sheets.last_mut() {
+                    s.name = format!("Sheet {n}");
+                }
+            });
+            a.fit_all();
+        },
+        "COM_COPIE_FEUIL" => |a| {
+            let ids = a.target();
+            a.change("Copy", |p| {
+                for id in ids {
+                    p.copy_sheet(id);
+                }
+            });
+            a.fit_all();
+        },
+        "COM_SUPPRESSION_FEUILLE" => |a| {
+            let ids = a.target();
+            a.change("Delete", |p| {
+                for id in ids {
+                    p.delete_sheet(id);
+                }
+            });
+            a.selected.clear();
+        },
+        "COM_SEL_MULTI" => |a| a.tool = Tool::SheetSel,
+        "COM_SELECTION" => |a| a.tool = Tool::Select,
+        "COM_RANGER" => |a| {
+            a.tool = Tool::Arrange(None);
+            a.help = "Click a sheet to pick it up, then click where it should go".into();
+        },
+        "COM_TOUTRANGER" => |a| {
+            let area: f64 = a.pattern().sheets.iter().map(|s| (s.bounds().width() + MARGIN) * (s.bounds().height() + MARGIN)).sum();
+            let widest = a.pattern().sheets.iter().map(|s| s.bounds().width()).fold(0.0, f64::max);
+            let width = (area * (a.desk.width() / a.desk.height().max(1.0)) as f64 * 1.2).sqrt().max(widest);
+            a.history.edit("Arrange all", |p| p.arrange(width));
+            a.fit_all();
+        },
+        "COM_RECENTRE" => |a| {
+            if let Some(b) = a.current_sheet().map(Sheet::placed) {
+                a.view.fit(b, a.desk);
+            }
+        },
+        "COM_SUIVANTE" => |a| a.step(1),
+        "COM_PRECEDENTE" => |a| a.step(-1),
+        "COM_AJUSTERFEUILLE" => |a| a.help = "Sheets always fit what is drawn on them".into(),
+        "COM_VISU_VAR_PPLAN" => |a| {
+            let ids = a.target();
+            if !ids.is_empty() {
+                a.only = Some(ids);
+                a.tidy();
+                a.fit_all();
+            }
+        },
+        "COM_VISU_NORMALE" => |a| {
+            a.only = None;
+            a.fit_all();
+        },
+        "COM_ECHELLE1" => |a| a.view.scale = TRUE_SIZE,
+        "COM_AFF_PT_NON_GRADES" => |a| a.show.curve_points ^= true,
+        "COM_AFF_CRAN" => |a| a.show.notches ^= true,
+        "COM_AFF_CARTOUCHE" => |a| a.show.titles ^= true,
+        "COM_GRILLE" => |a| a.show.grid ^= true,
+        "COM_ECHELLE" => |a| a.show.ruler ^= true,
+        "COM_RENOMME_PLAN" => |a| {
+            if let Some(l) = a.pattern().layers.first() {
+                a.rename = Some(Rename { what: Renamed::Layer(l.id), text: l.name.clone() });
+            }
+        },
+        "COM_AFF_TOUS_PLANS" => |a| a.history.look(|p| p.layers.iter_mut().for_each(|l| l.visible = true)),
+        "COM_AFF_COULEUR_PLANS" => |a| a.show.layer_colors ^= true,
+        "COM_DESSELECTIONNER" => |a| a.selected.clear(),
+        "COM_SELALLFEUILLES" => |a| a.selected = a.shown().iter().map(|s| s.id).collect(),
+        "COM_AUTOSAVE" => |a| a.autosave ^= true,
+        "COM_mm" => |a| a.unit = Unit::Mm,
+        "COM_mm_10" => |a| a.unit = Unit::Mm10,
+        "COM_cm" => |a| a.unit = Unit::Cm,
+        "COM_inch_10" => |a| a.unit = Unit::Inch(10),
+        "COM_inch_16" => |a| a.unit = Unit::Inch(16),
+        "COM_inch_32" => |a| a.unit = Unit::Inch(32),
+        "COM_inch_fract_" => |a| a.unit = Unit::InchFraction,
+        "COM_VISU_MENUS_DETACHES" => |a| a.torn_shown ^= true,
+        "COM_FLIPICO" => |a| a.names_not_icons ^= true,
+        "COM_Help_desactive" => |a| a.bars.help ^= true,
+        "COM_State_desactive" => |a| a.bars.state ^= true,
+        "COM_Help_on_top" => |a| a.bars.help_on_top ^= true,
+        "COM_State_on_top" => |a| a.bars.state_on_top ^= true,
+        "COM_INFO_COPYRIGHT" => |a| a.about = true,
+        "COM_ZOOMENLARGER" => |a| a.view.zoom_at(a.desk, a.desk.center(), 2.0),
+        "COM_ZOOMREDUCER" => |a| a.view.zoom_at(a.desk, a.desk.center(), 0.5),
+        "COM_MAGNIFY" => |a| {
+            a.tool = Tool::ZoomBox;
+            a.help = "Hold the button down and drag a box around the area to enlarge".into();
+        },
+        _ => return None,
+    })
+}
+
+fn read(p: &Path) -> Result<Pattern, String> {
+    if p.extension().is_some_and(|x| x.eq_ignore_ascii_case("mdro")) {
+        file::load(p)
+    } else {
+        import::open(p)
+    }
+}
+
+/// How long ago something happened, in words.
+fn ago(t: std::time::SystemTime) -> String {
+    let m = t.elapsed().map_or(0, |d| d.as_secs() / 60);
+    match m {
+        0..=1 => "a moment ago".into(),
+        2..=119 => format!("{m} minutes ago"),
+        120..=2879 => format!("{} hours ago", m / 60),
+        _ => format!("{} days ago", m / 1440),
+    }
+}
+
+/// What an imported file held that is not shown.
+fn notes(p: &Pattern) -> Vec<String> {
+    p.source.iter().flat_map(|s| s.not_understood.clone()).collect()
+}
+
+impl App {
+    pub fn new(ask: Box<dyn Ask>, recovery: PathBuf) -> App {
+        App {
+            catalog: Catalog::load(),
+            history: History::new(Pattern::new("New model")),
+            path: None,
+            selected: Vec::new(),
+            only: None,
+            page: 0,
+            tool: Tool::Select,
+            view: View { center: Pt::new(0.0, 0.0), scale: 1.0 },
+            desk: Rect::from_min_size(pos2(0.0, 0.0), vec2(800.0, 600.0)),
+            show: Show { curve_points: false, notches: true, titles: true, grid: false, ruler: false, layer_colors: false },
+            bars: Bars::default(),
+            unit: Unit::Mm,
+            names_not_icons: false,
+            autosave: true,
+            torn: Vec::new(),
+            torn_shown: true,
+            help: String::new(),
+            notes: Vec::new(),
+            about: false,
+            rename: None,
+            quitting: false,
+            ask,
+            recovery,
+            running: None,
+            last_copy: f64::NEG_INFINITY,
+        }
+    }
+
+    /// Offers to bring back work left by a Modaros that did not close properly.
+    pub fn start(&mut self) {
+        self.running = file::hold(&self.recovery);
+        file::let_go(&self.recovery, None);
+        for r in file::find_recovery(&self.recovery) {
+            if file::in_use(&r) {
+                continue;
+            }
+            let name = r.original.as_ref().and_then(|p| p.file_name()).map_or("a new model".into(), |n| n.to_string_lossy().into_owned());
+            let newer = r.original.as_ref().and_then(|p| std::fs::metadata(p).ok()?.modified().ok()).is_some_and(|t| t > r.saved_at);
+            let mut text = format!("Modaros closed before {name} was saved. There is a recovery copy from {}.", ago(r.saved_at));
+            if newer {
+                text += &format!("\n\n{name} was saved again after that, so the copy is probably out of date. If you open the copy, Save will ask for a new name.");
+            }
+            match self.ask.recover(&text) {
+                Answer::Save => {}
+                Answer::Discard => {
+                    let _ = std::fs::remove_file(&r.file);
+                    continue;
+                }
+                Answer::Cancel => continue, // offered again next time
+            }
+            let original = r.original.clone().filter(|_| !newer);
+            match file::load(&r.file) {
+                Ok(p) => {
+                    self.replace(p, original.clone());
+                    self.history.mark_unsaved();
+                    // The work now lives in this program's own copy.
+                    if file::write_recovery(&self.recovery, self.history.now(), original.as_deref()).is_ok() {
+                        let _ = std::fs::remove_file(&r.file);
+                    }
+                    return;
+                }
+                Err(e) => self.ask.tell(&e),
+            }
+        }
+    }
+
+    pub fn pattern(&self) -> &Pattern {
+        self.history.now()
+    }
+
+    pub fn current_sheet(&self) -> Option<&Sheet> {
+        self.pattern().current.and_then(|id| self.pattern().sheet(id))
+    }
+
+    /// The sheets on view.
+    pub fn shown(&self) -> Vec<&Sheet> {
+        self.pattern().sheets.iter().filter(|s| self.only.as_ref().is_none_or(|o| o.contains(&s.id))).collect()
+    }
+
+    /// The selected sheets, or the current one when none is selected.
+    fn target(&self) -> Vec<Id> {
+        if self.selected.is_empty() {
+            self.current_sheet().map(|s| s.id).into_iter().collect()
+        } else {
+            self.selected.clone()
+        }
+    }
+
+    pub fn handles(id: &str) -> bool {
+        action(id).is_some()
+    }
+
+    /// Whether a command that switches something is on. `None` for the others.
+    pub fn is_on(&self, id: &str) -> Option<bool> {
+        Some(match id {
+            "COM_AFF_PT_NON_GRADES" => self.show.curve_points,
+            "COM_AFF_CRAN" => self.show.notches,
+            "COM_AFF_CARTOUCHE" => self.show.titles,
+            "COM_GRILLE" => self.show.grid,
+            "COM_ECHELLE" => self.show.ruler,
+            "COM_AFF_COULEUR_PLANS" => self.show.layer_colors,
+            "COM_AUTOSAVE" => self.autosave,
+            "COM_VISU_MENUS_DETACHES" => self.torn_shown,
+            "COM_FLIPICO" => self.names_not_icons,
+            "COM_Help_desactive" => !self.bars.help,
+            "COM_State_desactive" => !self.bars.state,
+            "COM_Help_on_top" => self.bars.help_on_top,
+            "COM_State_on_top" => self.bars.state_on_top,
+            "COM_mm" => self.unit == Unit::Mm,
+            "COM_mm_10" => self.unit == Unit::Mm10,
+            "COM_cm" => self.unit == Unit::Cm,
+            "COM_inch_10" => self.unit == Unit::Inch(10),
+            "COM_inch_16" => self.unit == Unit::Inch(16),
+            "COM_inch_32" => self.unit == Unit::Inch(32),
+            "COM_inch_fract_" => self.unit == Unit::InchFraction,
+            _ => return None,
+        })
+    }
+
+    pub fn run(&mut self, id: &str, _arg: &str) {
+        if let Some(n) = id.strip_prefix("page ").and_then(|n| n.parse().ok()) {
+            self.page = n;
+            return;
+        }
+        if let Some(n) = id.strip_prefix("COM_DECKPAGE").and_then(|n| n.parse::<u8>().ok()) {
+            self.page = n - 1;
+            return;
+        }
+        match action(id).filter(|_| is_ready(id)) {
+            Some(f) => {
+                self.help.clear();
+                f(self);
+            }
+            None => self.help = "not ready yet".into(),
+        }
+    }
+
+    fn step(&mut self, by: i32) {
+        let on_view: Vec<Id> = self.shown().iter().map(|s| s.id).collect();
+        let Some(at) = on_view.iter().position(|id| Some(*id) == self.pattern().current) else { return };
+        self.set_current(on_view[(at as i32 + by).rem_euclid(on_view.len() as i32) as usize]);
+        self.reveal();
+    }
+
+    pub fn set_current(&mut self, id: Id) {
+        self.history.look(|p| p.current = Some(id));
+    }
+
+    /// Moves the view when the current sheet is outside it.
+    fn reveal(&mut self) {
+        let Some(b) = self.current_sheet().map(Sheet::placed) else { return };
+        let seen = Rect::from_two_pos(self.view.to_screen(self.desk, b.min), self.view.to_screen(self.desk, b.max));
+        if !self.desk.contains_rect(seen) {
+            self.view.fit(b, self.desk);
+        }
+    }
+
+    pub fn fit_all(&mut self) {
+        let b = self.shown().iter().map(|s| s.placed()).reduce(|a, b| BBox {
+            min: Pt::new(a.min.x.min(b.min.x), a.min.y.min(b.min.y)),
+            max: Pt::new(a.max.x.max(b.max.x), a.max.y.max(b.max.y)),
+        });
+        if let Some(b) = b {
+            self.view.fit(b, self.desk);
+        }
+    }
+
+    /// Drops selected and hidden sheets that no longer exist.
+    fn tidy(&mut self) {
+        let p = self.history.now();
+        self.selected.retain(|&id| p.sheet(id).is_some());
+        if let Some(o) = &mut self.only {
+            o.retain(|&id| p.sheet(id).is_some());
+        }
+        if self.only.as_ref().is_some_and(Vec::is_empty) {
+            self.only = None;
+        }
+        if matches!(self.tool, Tool::Arrange(Some(_))) {
+            self.tool = Tool::Arrange(None);
+        }
+        // The current sheet is always one that can be seen.
+        let current = self.pattern().current;
+        if let Some(first) = self.only.as_ref().filter(|o| !current.is_some_and(|c| o.contains(&c))).and_then(|o| o.last().copied()) {
+            self.set_current(first);
+        }
+    }
+
+    fn ids(&self) -> Vec<Id> {
+        self.pattern().sheets.iter().map(|s| s.id).collect()
+    }
+
+    /// Edits the pattern; sheets that are new appear on view.
+    fn change(&mut self, label: &str, f: impl FnOnce(&mut Pattern)) {
+        let before = self.ids();
+        self.history.edit(label, f);
+        self.show_new(&before);
+    }
+
+    fn show_new(&mut self, before: &[Id]) {
+        let new: Vec<Id> = self.ids().into_iter().filter(|id| !before.contains(id)).collect();
+        if let Some(o) = &mut self.only {
+            o.extend(new);
+        }
+        self.tidy();
+    }
+
+    fn replace(&mut self, p: Pattern, path: Option<PathBuf>) {
+        self.history = History::new(p);
+        self.path = path;
+        self.selected.clear();
+        self.only = None;
+        self.notes.clear();
+        self.rename = None;
+        self.tool = Tool::Select;
+        file::clear_recovery(&self.recovery);
+        self.fit_all();
+    }
+
+    /// Opens a file in place of the pattern on the desk. On an error nothing changes.
+    pub fn open(&mut self, from: &Path) {
+        match read(from) {
+            Ok(p) => {
+                let n = notes(&p);
+                self.replace(p, Some(from.to_path_buf()));
+                self.notes = n;
+            }
+            Err(e) => self.ask.tell(&e),
+        }
+    }
+
+    /// Opens a file that was dropped on the window or given at start-up.
+    pub fn open_dropped(&mut self, from: &Path) {
+        if self.may_leave() {
+            self.open(from);
+        }
+    }
+
+    /// True when the pattern on the desk may be put away.
+    fn may_leave(&mut self) -> bool {
+        if !self.history.dirty() {
+            return true;
+        }
+        match self.ask.save_changes(&self.title()) {
+            Answer::Save => self.save(false),
+            Answer::Discard => true,
+            Answer::Cancel => false,
+        }
+    }
+
+    pub fn title(&self) -> String {
+        self.path.as_ref().and_then(|p| p.file_name()).map_or(self.pattern().name.clone(), |n| n.to_string_lossy().into_owned())
+    }
+
+    /// Returns whether the pattern is safely on disk. An imported file is never written over.
+    fn save(&mut self, choose: bool) -> bool {
+        let own = self.path.clone().filter(|p| !choose && p.extension().is_some_and(|x| x.eq_ignore_ascii_case("mdro")));
+        let to = match own {
+            Some(p) => p,
+            None => {
+                let name = self.path.as_ref().and_then(|p| p.file_stem()).map_or(self.pattern().name.clone(), |n| n.to_string_lossy().into_owned());
+                let Some(p) = self.ask.save_path(&name) else { return false };
+                if p.extension().is_some_and(|x| x.eq_ignore_ascii_case("mdro")) {
+                    p
+                } else {
+                    let mut n = p.into_os_string();
+                    n.push(".mdro");
+                    let p = PathBuf::from(n);
+                    // Windows only asked about the name without the ending.
+                    if p.exists() && !self.ask.yes_no(&format!("{} already exists. Replace it?", p.display())) {
+                        return false;
+                    }
+                    p
+                }
+            }
+        };
+        match file::save(self.history.now(), &to) {
+            Ok(()) => {
+                self.help = format!("Saved {}", to.display());
+                self.path = Some(to);
+                self.history.mark_saved();
+                file::clear_recovery(&self.recovery);
+                true
+            }
+            Err(e) => {
+                self.ask.tell(&e);
+                false
+            }
+        }
+    }
+
+    /// Called often with the time in seconds; writes the recovery copy when it is due.
+    pub fn tick(&mut self, now: f64) {
+        if self.last_copy == f64::NEG_INFINITY {
+            self.last_copy = now;
+        }
+        if now - self.last_copy < AUTOSAVE {
+            return;
+        }
+        self.last_copy = now;
+        if self.autosave && self.history.dirty() {
+            if let Err(e) = file::write_recovery(&self.recovery, self.history.now(), self.path.as_deref()) {
+                self.help = e;
+            }
+        }
+    }
+
+    /// A proper goodbye: no recovery copy is needed.
+    pub fn leave(&mut self) {
+        file::clear_recovery(&self.recovery);
+        file::let_go(&self.recovery, self.running.take());
+    }
+
+    pub fn finish_rename(&mut self) {
+        let Some(r) = self.rename.take() else { return };
+        let name = r.text.trim().to_string();
+        if name.is_empty() {
+            return;
+        }
+        self.history.edit("Rename", |p| match r.what {
+            Renamed::Sheet(id) => {
+                if let Some(s) = p.sheet_mut(id) {
+                    s.name = name;
+                }
+            }
+            Renamed::Layer(id) => {
+                if let Some(l) = p.layers.iter_mut().find(|l| l.id == id) {
+                    l.name = name;
+                }
+            }
+        });
+    }
+
+    /// A click on the desk at `at`, on the sheet `on`.
+    pub fn click(&mut self, at: Pt, on: Option<Id>) {
+        match self.tool {
+            Tool::Select => {
+                if let Some(id) = on {
+                    // Clicking elsewhere drops the selection, so commands work on the sheet clicked last.
+                    if !self.selected.contains(&id) {
+                        self.selected.clear();
+                    }
+                    self.set_current(id);
+                }
+            }
+            Tool::SheetSel => match on {
+                Some(id) if self.selected.contains(&id) => self.selected.retain(|&s| s != id),
+                Some(id) => {
+                    self.selected.push(id);
+                    self.set_current(id);
+                }
+                None => self.selected.clear(),
+            },
+            Tool::Arrange(None) => {
+                if let Some(id) = on {
+                    if !self.selected.contains(&id) {
+                        self.selected = vec![id];
+                    }
+                    self.set_current(id);
+                    self.tool = Tool::Arrange(Some(at));
+                }
+            }
+            Tool::Arrange(Some(from)) => {
+                let ids = self.selected.clone();
+                self.history.edit("Arrange", |p| {
+                    for s in p.sheets.iter_mut().filter(|s| ids.contains(&s.id)) {
+                        s.at = s.at + (at - from);
+                    }
+                });
+                self.tool = Tool::Arrange(None);
+            }
+            Tool::ZoomBox => {}
+        }
+    }
+
+    /// Esc: puts the tool away.
+    pub fn stop_tool(&mut self) {
+        self.tool = Tool::Select;
+        self.help.clear();
+    }
+}
+
+/// Every command in the order in which a shortcut is looked up: the open page, menus, guided
+/// functions, then the other pages.
+fn in_order(c: &Catalog, page: u8) -> Vec<Command> {
+    let mut out: Vec<Command> = Vec::new();
+    for p in c.page(page) {
+        out.extend(p.items.into_iter().filter_map(|e| match e {
+            Entry::Command(k) => Some(k),
+            _ => None,
+        }));
+    }
+    out.extend(c.commands().into_iter().cloned());
+    out
+}
+
+/// Characters such as `+` or `$` sit on different keys in different countries, so they are
+/// recognised by what was typed and not by the key.
+fn is_symbol(s: &str) -> Option<char> {
+    let mut c = s.chars();
+    match (c.next(), c.next()) {
+        (Some(c), None) if !c.is_ascii_alphanumeric() && !c.is_whitespace() => Some(c),
+        _ => None,
+    }
+}
+
+/// The command for a key press. While a name is being typed only function keys and most Ctrl
+/// combinations count.
+pub fn shortcut_hit(c: &Catalog, page: u8, events: &[Event], typing: bool) -> Option<(String, String)> {
+    let own = |id: &str| Some((id.to_string(), "0".to_string()));
+    for e in events {
+        let s = match e {
+            Event::Key { key, pressed: true, modifiers: m, .. } => Shortcut { key: *key, ctrl: m.ctrl || m.command, alt: m.alt, shift: m.shift },
+            // The toolkit turns these three into clipboard events.
+            Event::Copy if !typing => ctrl(Key::C),
+            Event::Cut if !typing => ctrl(Key::X),
+            Event::Paste(_) if !typing => ctrl(Key::V),
+            Event::Text(t) if !typing => {
+                match t.as_str() {
+                    ">" => return own("COM_ZOOMENLARGER"),
+                    "<" => return own("COM_ZOOMREDUCER"),
+                    _ => {}
+                }
+                if let Some(ch) = is_symbol(t) {
+                    if let Some(k) = in_order(c, page).into_iter().find(|k| is_symbol(&k.shown) == Some(ch)) {
+                        return Some((k.id, k.arg));
+                    }
+                }
+                continue;
+            }
+            _ => continue,
+        };
+        let page_key = [Key::F1, Key::F2, Key::F3, Key::F4, Key::F5, Key::F6, Key::F7, Key::F8].iter().position(|k| *k == s.key);
+        match (page_key, s.ctrl, s.alt, s.shift) {
+            (Some(n), false, false, false) => return own(&format!("page {}", n + 1)),
+            (Some(0), false, true, false) => return own("page 9"),
+            (Some(7), false, true, false) => return own("page 0"),
+            _ => {}
+        }
+        let editing = matches!(s.key, Key::A | Key::C | Key::V | Key::X | Key::Y | Key::Z);
+        if typing && (!s.ctrl || editing) {
+            continue;
+        }
+        if !s.ctrl && !s.alt && is_symbol(s.key.symbol_or_name()).is_some() {
+            continue; // comes as text as well
+        }
+        if s == plain(Key::Enter) {
+            return own("COM_MAGNIFY");
+        }
+        let same = |k: &Shortcut| k.key == s.key && k.ctrl == s.ctrl && k.alt == s.alt && (k.shift == s.shift || s.ctrl || s.alt);
+        if let Some(k) = in_order(c, page).into_iter().find(|k| k.keys.iter().any(same)) {
+            return Some((k.id, k.arg));
+        }
+        if s == plain(Key::S) {
+            return own("COM_SELECTION");
+        }
+    }
+    None
+}
+
+fn plain(key: Key) -> Shortcut {
+    Shortcut { key, ctrl: false, alt: false, shift: false }
+}
+
+fn ctrl(key: Key) -> Shortcut {
+    Shortcut { ctrl: true, ..plain(key) }
+}
+
+/// Shortcuts that belong to more than one command, with the commands in the order they are tried.
+pub fn shared_shortcuts(c: &Catalog) -> Vec<(String, Vec<String>)> {
+    let mut by: BTreeMap<Shortcut, Vec<String>> = BTreeMap::new();
+    for k in c.commands() {
+        for s in &k.keys {
+            let l = by.entry(*s).or_default();
+            let name = format!("{} {}", k.id, k.arg);
+            if !l.contains(&name) {
+                l.push(name);
+            }
+        }
+    }
+    let text = |s: Shortcut| {
+        let m = Modifiers { alt: s.alt, ctrl: s.ctrl, shift: s.shift, ..Default::default() };
+        eframe::egui::KeyboardShortcut::new(m, s.key).format(&eframe::egui::ModifierNames::NAMES, false)
+    };
+    by.into_iter().filter(|(_, l)| l.len() > 1).map(|(s, l)| (text(s), l)).collect()
+}

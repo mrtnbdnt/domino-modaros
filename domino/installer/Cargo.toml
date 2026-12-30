@@ -1,0 +1,10 @@
+[package]
+name = "domino-setup"
+version = "0.4.2"
+edition = "2021"
+rust-version = "1.88"
+description = "Per-user installer for Domino-Marker Making and Modaros (no admin rights needed)"
+
+[dependencies]
+eframe = { version = "0.33.3", default-features = false, features = ["default_fonts", "glow"] }
+rfd = "0.17.2"

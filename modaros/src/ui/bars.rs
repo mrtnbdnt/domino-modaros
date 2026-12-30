@@ -1,0 +1,184 @@
+//! The bars around the desk, and the small windows.
+
+use super::{button, describe, Chosen, FONT};
+use crate::app::{App, Tool};
+use crate::catalog::is_ready;
+use crate::glyph;
+use crate::layout::{cells, Zones, STATE};
+use crate::theme;
+use eframe::egui::{self, pos2, vec2, Align2, Color32, FontId, Rect, Sense, Ui};
+
+/// Name, shortcut, command, and whether the button opens a list.
+type StateButton = (&'static str, &'static str, &'static str, bool);
+const STATE_BUTTONS: [[StateButton; 5]; 2] = [
+    [
+        ("Notch Tools", "u", "COM_LIST_CRAN", false),
+        ("No Mark", "", "COM_MRQ_", true),
+        ("Step", "", "COM_DEF_EV_1", true),
+        ("Other Axis", "", "COM_REP_DF", true),
+        ("1- Grading", "", "COM_DEF_COIN_DEFAUT", true),
+    ],
+    [
+        ("Curve Points", "P", "COM_AFF_PT_NON_GRADES", false),
+        ("Print", "~c", "COM_CONSERVE_TRACE", false),
+        ("Cut Piece", "~F9", "COM_SELECTION_TOUTFINI", false),
+        ("FPattern", "^P", "COM_AFF_PATRON_PLAN", false),
+        ("User Arrangement", "", "COM_RANGEMENT_MODELE", false),
+    ],
+];
+
+pub fn show(app: &mut App, ui: &mut Ui, z: &Zones) -> Chosen {
+    let mut chosen = None;
+    let p = ui.painter().clone();
+    theme::glass(&p, z.logo, Color32::from_white_alpha(22), 8);
+    glyph::paint(&p, z.logo.shrink(3.0), "logo");
+    p.text(z.mode.center() + vec2(0.0, -1.0), Align2::CENTER_CENTER, "EXPERT", FontId::proportional(14.0), theme::RED);
+
+    // What is under the cursor: object, sheet, size, position.
+    let under = super::desk::under_cursor(app, ui);
+    let first = if under[0].is_empty() { "1".to_string() } else { under[0].clone() };
+    for (n, r) in z.fields.iter().enumerate() {
+        theme::glass(&p, *r, if n == 0 { theme::FIELD } else { Color32::from_white_alpha(38) }, 3);
+        let text = if n == 0 { &first } else { &under[n] };
+        ui.painter_at(*r).text(r.left_center() + vec2(5.0, 0.0), Align2::LEFT_CENTER, text, FONT, theme::TEXT);
+    }
+    theme::glass(&p, z.info, theme::FIELD, 3);
+
+    scroll_bars(app, ui, z);
+    if button(ui, z.all_sheets, "Z", "", true, false).clicked() {
+        app.fit_all();
+    }
+
+    if app.bars.state {
+        theme::glass(&p, z.active, theme::ACCENT.gamma_multiply(0.75), 8);
+        let icon = if app.tool == Tool::ZoomBox { "zoom_box" } else { "hand" };
+        glyph::paint(&p, z.active.shrink(6.0), icon);
+        for (n, row) in STATE_BUTTONS.iter().enumerate() {
+            for (r, (name, key, id, list)) in cells(z.state[n], STATE[n]).into_iter().zip(row) {
+                let resp = button(ui, r, name, key, is_ready(id), app.is_on(id) == Some(true));
+                if *list {
+                    let b = Rect::from_center_size(pos2(r.right() - 12.0, r.center().y), vec2(10.0, 4.0));
+                    p.rect_stroke(b, 1.0, egui::Stroke::new(1.0, theme::TEXT_DIM), egui::StrokeKind::Inside);
+                }
+                if resp.hovered() {
+                    app.help = describe(name, key, id);
+                }
+                if resp.clicked() {
+                    chosen = Some((id.to_string(), "0".into()));
+                }
+            }
+        }
+    }
+    if app.bars.help {
+        theme::glass(&p, z.help, Color32::from_white_alpha(30), 3);
+        let text = if !app.help.is_empty() {
+            &app.help
+        } else if app.pattern().sheets.is_empty() {
+            "Open a model or make a new sheet."
+        } else {
+            ""
+        };
+        ui.painter_at(z.help).text(z.help.left_center() + vec2(5.0, 0.0), Align2::LEFT_CENTER, text, FONT, theme::TEXT);
+    }
+    chosen
+}
+
+/// The bars cover everything on the desk plus what is on view.
+fn scroll_bars(app: &mut App, ui: &mut Ui, z: &Zones) {
+    let d = app.desk;
+    let (lo, hi) = (app.view.to_model(d, d.left_bottom()), app.view.to_model(d, d.right_top()));
+    let (mut min, mut max) = (lo, hi);
+    for s in app.shown() {
+        let b = s.placed();
+        min = crate::geom::Pt::new(min.x.min(b.min.x), min.y.min(b.min.y));
+        max = crate::geom::Pt::new(max.x.max(b.max.x), max.y.max(b.max.y));
+    }
+    for (across, bar) in [(true, z.scroll_h), (false, z.scroll_v)] {
+        theme::glass(ui.painter(), bar, theme::FIELD, 4);
+        let len = if across { bar.width() } else { bar.height() };
+        let arrow = 13.0;
+        let track = len - 2.0 * arrow;
+        let (total, start, size) = if across { (max.x - min.x, lo.x - min.x, hi.x - lo.x) } else { (max.y - min.y, max.y - hi.y, hi.y - lo.y) };
+        let part = |from: f32, to: f32| {
+            if across {
+                Rect::from_min_max(bar.min + vec2(from, 1.0), pos2(bar.left() + to, bar.bottom() - 1.0))
+            } else {
+                Rect::from_min_max(bar.min + vec2(1.0, from), pos2(bar.right() - 1.0, bar.top() + to))
+            }
+        };
+        let k = track as f64 / total.max(1e-9);
+        let a = arrow + (start * k) as f32;
+        let thumb = part(a, (a + (size * k) as f32).max(a + 12.0).min(len - arrow));
+        let r = ui.interact(thumb, ui.id().with(("thumb", across)), Sense::drag());
+        theme::glass(ui.painter(), thumb, Color32::from_white_alpha(if r.hovered() || r.dragged() { 90 } else { 60 }), 4);
+        let mut go = 0.0;
+        if r.dragged() {
+            let move_by = if across { r.drag_delta().x } else { r.drag_delta().y };
+            go = move_by as f64 / k;
+        }
+        for (end, sign) in [(part(0.0, arrow), -1.0), (part(len - arrow, len), 1.0)] {
+            let r = ui.interact(end, ui.id().with(("arrow", across, sign > 0.0)), Sense::click());
+            let c = end.center();
+            let dir = if across { vec2(sign, 0.0) } else { vec2(0.0, sign) } * 3.5;
+            let side = vec2(dir.y, dir.x);
+            ui.painter().add(egui::Shape::closed_line(vec![c + dir, c - dir + side, c - dir - side], egui::Stroke::new(1.0, theme::TEXT)));
+            if r.clicked() {
+                go = sign as f64 * size * 0.1;
+            }
+        }
+        if across {
+            app.view.center.x += go;
+        } else {
+            app.view.center.y -= go;
+        }
+    }
+}
+
+/// Rename, version, and the list of things an opened file held that are not shown.
+pub fn windows(app: &mut App, ctx: &egui::Context) {
+    let small = |t: &str| egui::Window::new(t.to_string()).collapsible(false).resizable(false).anchor(Align2::CENTER_CENTER, [0.0, 0.0]);
+    let (enter, esc) = ctx.input(|i| (i.key_pressed(egui::Key::Enter), i.key_pressed(egui::Key::Escape)));
+    if let Some(r) = &mut app.rename {
+        let (mut ok, mut no) = (enter, esc);
+        small("Rename").show(ctx, |ui| {
+            let t = ui.add(egui::TextEdit::singleline(&mut r.text).desired_width(260.0));
+            if !t.has_focus() && !ok {
+                t.request_focus();
+            }
+            ui.horizontal(|ui| {
+                ok |= ui.button("OK").clicked();
+                no |= ui.button("Cancel").clicked();
+            });
+        });
+        if no {
+            app.rename = None;
+        } else if ok {
+            app.finish_rename();
+        }
+    }
+    if app.about {
+        let mut close = enter || esc;
+        small("Version").show(ctx, |ui| {
+            ui.label(concat!("Modaros ", env!("CARGO_PKG_VERSION")));
+            ui.label("Garment pattern making.");
+            close |= ui.button("Close").clicked();
+        });
+        app.about = !close;
+    }
+    if !app.notes.is_empty() {
+        let mut close = enter || esc;
+        small("Not everything in this file is shown").show(ctx, |ui| {
+            ui.label("The original file is kept inside the model.");
+            egui::ScrollArea::vertical().max_height(300.0).show(ui, |ui| {
+                ui.set_width(520.0);
+                for n in &app.notes {
+                    ui.label(format!("• {n}"));
+                }
+            });
+            close |= ui.button("Close").clicked();
+        });
+        if close {
+            app.notes.clear();
+        }
+    }
+}

@@ -1,0 +1,25 @@
+[package]
+name = "domino"
+version = "0.3.3"
+edition = "2021"
+rust-version = "1.88"
+
+[workspace]
+members = [".", "installer"]
+# Plain `cargo build/test` only builds the app; the installer embeds the release exe,
+# so build it with build-installer.ps1.
+default-members = ["."]
+
+[dependencies]
+eframe = { version = "0.33.3", default-features = false, features = ["default_fonts", "glow"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "bmp"] }
+png = "0.18.1"
+rfd = "0.17.2"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true

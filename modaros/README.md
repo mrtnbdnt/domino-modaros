@@ -1,0 +1,18 @@
+# Modaros
+
+Pattern making for garments, with the screen layout of Modaris V8R1 in a glass look. It is installed
+together with Domino-Marker Making.
+
+## What works in this version (0.1.0)
+
+- Open Modaris models (`.MDL`) and DXF-AAMA/ASTM patterns, and save them as Modaros patterns (`.mdro`).
+  The file you opened is never changed.
+- Sheets: new, copy, delete, rename, arrange, next, previous, show only some.
+- Zoom with the mouse wheel, `>`, `<`, or a box (`Enter`). Hold the middle button to move around.
+- Show or hide curve points, notches, title blocks, the grid and the scale. Lengths in mm, cm or inches.
+- Undo with `Ctrl+Z`. If the program or the computer stops, your work is offered again at the next start.
+
+The drawing, piece, grading and measuring tools are in their places but answer "not ready yet". Modaros
+cannot write `.MDL` files yet, so keep Modaris for finished work.
+
+After opening a model, Modaros lists anything in it that is not shown.
