@@ -301,15 +301,15 @@ fn check_whole(s: &Store) -> Result<(), String> {
     if s.kind(s.last() as i64) == "NId" { Ok(()) } else { Err("This model file is cut short, so nothing can be added to it".into()) }
 }
 
-fn line_in_model(s: &mut Store, from: i64, ends: [(Pt, Option<i64>); 2]) -> Result<(), String> {
+fn line_in_model(s: &mut Store, from: i64, through: &[(Pt, Option<i64>)]) -> Result<(), String> {
     check_whole(s)?;
     let g = sheet_of(s, from)?;
-    let known: Vec<i64> = ends.iter().filter_map(|e| e.1).chain([g]).collect();
+    let known: Vec<i64> = through.iter().filter_map(|e| e.1).chain([g]).collect();
     let (mut before, listed) = place(s, g, &known);
     let sc = pattern_for(s, "Sc", before, g, |_| true).ok_or("This model has no line to make a new one like")?;
     let crb = pattern_for(s, "Crb", before, g, |k| s.int(k, "Sc") > 0).ok_or("This model has no line to make a new one like")?;
     let (mut points, mut own) = (Vec::new(), Vec::new());
-    for (n, (at, on)) in ends.into_iter().enumerate() {
+    for (n, &(at, on)) in through.iter().enumerate() {
         points.push(match on {
             Some(k) => k,
             None => {
@@ -322,7 +322,8 @@ fn line_in_model(s: &mut Store, from: i64, ends: [(Pt, Option<i64>); 2]) -> Resu
     let sc = s.add_like(sc, before)?;
     before += 1;
     s.set_ints(sc, "Lieu", &points)?;
-    s.set_ints(sc, "car", &[1, 1])?;
+    let corner: Vec<i64> = (0..points.len()).map(|n| i64::from(n == 0 || n + 1 == points.len())).collect();
+    s.set_ints(sc, "car", &corner)?;
     if s.has(sc, "ev") {
         s.set_ints(sc, "ev", &own)?;
     }
@@ -516,19 +517,23 @@ impl Pattern {
         Ok(what)
     }
 
-    /// Draws a straight line between two places on one sheet.
-    pub fn add_line(&mut self, a: Spot, b: Spot) -> Result<(), String> {
-        if a.sheet != b.sheet {
-            return Err("Both ends of a line must be on the same sheet".into());
+    /// Draws a line through places on one sheet: straight through two, a curve through more. Its ends are
+    /// joined to the points they are on. The places between them get points of their own.
+    pub fn add_line(&mut self, through: &[Spot]) -> Result<(), String> {
+        let [first, .., last] = through else { return Err("A line needs two ends".into()) };
+        if through.iter().any(|p| p.sheet != first.sheet) {
+            return Err("All points of a line must be on the same sheet".into());
         }
-        if a.at.dist(b.at) < SAME {
-            return Err("The two ends are at the same place".into());
+        if through.windows(2).any(|w| w[0].at.dist(w[1].at) < SAME) || (through.len() == 2 && first.at == last.at) {
+            return Err("Two points of the line are at the same place".into());
         }
-        if let Some(from) = self.drawn_from(a.sheet) {
-            let end = |e: Spot| (e.at, if let Some(At::Rec(k)) = e.on { Some(k) } else { None });
-            return self.edit_model(|s| line_in_model(s, from, [end(a), end(b)]));
+        let is_end = |n: usize| n == 0 || n + 1 == through.len();
+        if let Some(from) = self.drawn_from(first.sheet) {
+            let points: Vec<_> = through.iter().enumerate().map(|(n, p)| (p.at, if let (true, Some(At::Rec(k))) = (is_end(n), p.on) { Some(k) } else { None })).collect();
+            return self.edit_model(|s| line_in_model(s, from, &points));
         }
-        self.own_object(a.sheet, Shape::Line { pts: [a, b].map(|e| LinePt { at: e.at, corner: true, rec: None }).to_vec(), closed: false })
+        let pts = through.iter().enumerate().map(|(n, p)| LinePt { at: p.at, corner: is_end(n), rec: None }).collect();
+        self.own_object(first.sheet, Shape::Line { pts, closed: false })
     }
 
     fn own_object(&mut self, sheet: Id, shape: Shape) -> Result<(), String> {

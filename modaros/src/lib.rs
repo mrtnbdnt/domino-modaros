@@ -11,6 +11,7 @@ pub mod glyph;
 pub mod import;
 pub mod layout;
 pub mod mdl;
+pub mod mdl_file;
 pub mod mdl_geom;
 pub mod model;
 pub mod store;

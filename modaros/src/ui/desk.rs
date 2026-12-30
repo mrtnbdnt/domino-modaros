@@ -4,7 +4,7 @@ use crate::app::{App, Tool, View};
 use crate::geom::Pt;
 use crate::layout::Zones;
 use crate::mdl_geom::smooth;
-use crate::model::{Id, Shape as Drawn, Sheet};
+use crate::model::{Id, LinePt, Shape as Drawn, Sheet};
 use crate::theme;
 use eframe::egui::{self, pos2, vec2, Align2, Color32, FontId, Painter, PointerButton, Pos2, Rect, Sense, Shape, Stroke, StrokeKind, Ui};
 
@@ -69,6 +69,19 @@ pub fn show(app: &mut App, ui: &mut Ui, z: &Zones) {
             let a = app.view.to_screen(d, s.to_desk(from.at));
             p.line_segment([a, m], Stroke::new(1.0, theme::WARN));
             p.circle_stroke(a, if from.on.is_some() { 6.0 } else { 2.0 }, Stroke::new(2.0, theme::WARN));
+        }
+    }
+    if let Some(s) = app.curve.first().and_then(|f| app.pattern().sheet(f.sheet)) {
+        let mut pts: Vec<LinePt> = app.curve.iter().map(|c| LinePt { at: c.at, corner: false, rec: None }).collect();
+        for q in &pts {
+            p.rect_filled(Rect::from_center_size(app.view.to_screen(d, s.to_desk(q.at)), vec2(5.0, 5.0)), 0.0, theme::WARN);
+        }
+        // The line as it would be with a point where the mouse is.
+        if let Some(m) = mouse {
+            pts.push(LinePt { at: s.from_desk(app.view.to_model(d, m)), corner: false, rec: None });
+        }
+        if pts.len() > 1 {
+            p.add(Shape::line(smooth(&pts).0.iter().map(|&q| app.view.to_screen(d, s.to_desk(q))).collect(), Stroke::new(1.0, theme::WARN)));
         }
     }
     if app.tool == Tool::Reshape {

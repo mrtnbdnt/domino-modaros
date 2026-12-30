@@ -24,7 +24,7 @@ impl Ask for Quiet {
     fn open_path(&mut self) -> Option<PathBuf> {
         None
     }
-    fn save_path(&mut self, _: &str) -> Option<PathBuf> {
+    fn save_path(&mut self, _: &str, _: bool) -> Option<PathBuf> {
         None
     }
     fn tell(&mut self, t: &str) {

@@ -277,17 +277,17 @@ impl Model {
                 v.iter().any(|x| (x - v[0]).abs() > 1e-9)
             });
             match varying {
-                None => {
-                    dx += xs[0];
-                    dy += ys[0];
-                }
+                // The same in every size: nothing moves.
+                None => {}
                 Some(axis) => {
                     let t = at.get(axis).copied().unwrap_or(0.0);
                     let mut pts: Vec<(f64, f64, f64)> = (0..n).map(|k| (pos[k].get(axis).copied().unwrap_or(0.0), xs[k], ys[k])).collect();
                     pts.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
-                    let (x, y) = interp(&pts, t);
-                    dx += x;
-                    dy += y;
+                    // Some rules hold the position of the point instead of its move. Only the change from the
+                    // base size counts.
+                    let ((x, y), (x0, y0)) = (interp(&pts, t), interp(&pts, 0.0));
+                    dx += x - x0;
+                    dy += y - y0;
                 }
             }
         }
@@ -396,40 +396,37 @@ pub(crate) fn interp(p: &[(f64, f64, f64)], t: f64) -> (f64, f64) {
     (a.1 + u * (b.1 - a.1), a.2 + u * (b.2 - a.2))
 }
 
-/// Points of a centripetal Catmull-Rom curve through `p` (end points repeated), without the last
-/// point. A section of two points is a straight line.
+/// Points of a Catmull-Rom curve through `p` (spacing by distance), without the last point. At both
+/// ends the curve keeps bending like a parabola, as Diamino draws it. A section of two points is a
+/// straight line.
 pub(crate) fn catmull_rom(p: &[Pt]) -> Vec<Pt> {
-    if p.len() < 3 {
+    let n = p.len();
+    if n < 3 {
         return vec![p[0]];
     }
-    let mut q = Vec::with_capacity(p.len() + 2);
-    q.push(p[0]);
-    q.extend_from_slice(p);
-    q.push(p[p.len() - 1]);
+    let h: Vec<f64> = p.windows(2).map(|w| w[0].dist(w[1]).max(1e-9)).collect();
+    let slope = |k: usize| Pt::new((p[k + 1].x - p[k].x) / h[k], (p[k + 1].y - p[k].y) / h[k]);
+    // Direction at every point: parallel to the line between its neighbours.
+    let mut dir = vec![Pt::new(0.0, 0.0); n];
+    for k in 1..n - 1 {
+        let l = h[k - 1] + h[k];
+        dir[k] = Pt::new((p[k + 1].x - p[k - 1].x) / l, (p[k + 1].y - p[k - 1].y) / l);
+    }
+    let end = |s: Pt, d: Pt| Pt::new(2.0 * s.x - d.x, 2.0 * s.y - d.y);
+    dir[0] = end(slope(0), dir[1]);
+    dir[n - 1] = end(slope(n - 2), dir[n - 2]);
+
     let mut out = Vec::new();
-    for k in 1..q.len() - 2 {
-        let (p0, p1, p2, p3) = (q[k - 1], q[k], q[k + 1], q[k + 2]);
-        let step = |t: f64, a: Pt, b: Pt| t + a.dist(b).max(1e-9).sqrt();
-        let t0 = 0.0;
-        let t1 = step(t0, p0, p1);
-        let t2 = step(t1, p1, p2);
-        let t3 = step(t2, p2, p3);
-        let n = ((p1.dist(p2) / 4.0).ceil() as usize).clamp(1, 16);
-        for s in 0..n {
-            let t = t1 + (t2 - t1) * s as f64 / n as f64;
-            let lerp = |a: Pt, b: Pt, ta: f64, tb: f64| {
-                if (tb - ta).abs() < 1e-12 {
-                    a
-                } else {
-                    Pt::new(((tb - t) * a.x + (t - ta) * b.x) / (tb - ta), ((tb - t) * a.y + (t - ta) * b.y) / (tb - ta))
-                }
-            };
-            let a1 = lerp(p0, p1, t0, t1);
-            let a2 = lerp(p1, p2, t1, t2);
-            let a3 = lerp(p2, p3, t2, t3);
-            let b1 = lerp(a1, a2, t0, t2);
-            let b2 = lerp(a2, a3, t1, t3);
-            out.push(lerp(b1, b2, t1, t2));
+    for k in 0..n - 1 {
+        let steps = ((h[k] / 4.0).ceil() as usize).clamp(1, 16);
+        for s in 0..steps {
+            let u = s as f64 / steps as f64;
+            let (u2, u3) = (u * u, u * u * u);
+            let (a, da, b, db) = (2.0 * u3 - 3.0 * u2 + 1.0, (u3 - 2.0 * u2 + u) * h[k], 3.0 * u2 - 2.0 * u3, (u3 - u2) * h[k]);
+            out.push(Pt::new(
+                a * p[k].x + da * dir[k].x + b * p[k + 1].x + db * dir[k + 1].x,
+                a * p[k].y + da * dir[k].y + b * p[k + 1].y + db * dir[k + 1].y,
+            ));
         }
     }
     out
@@ -611,11 +608,34 @@ pub(crate) mod tests {
         assert!(m.outline("NOPE", &["2"]).is_err());
     }
 
+    /// Some rules hold where the point is in each size (90, 110), not how far it moves (-10, 10).
+    #[test]
+    fn a_rule_that_holds_positions_gives_the_same_sizes() {
+        let two = |a: f32, z: f32| [a.to_le_bytes(), z.to_le_bytes()].concat();
+        let mut b = sample();
+        let at = b.windows(8).position(|w| w == two(-10.0, 10.0)).unwrap();
+        b[at..at + 8].copy_from_slice(&two(90.0, 110.0));
+        let (m, n) = (Model::parse(&sample()).unwrap(), Model::parse(&b).unwrap());
+        for size in ["1", "2", "3"] {
+            assert_eq!(m.outline("SQ", &[size]), n.outline("SQ", &[size]), "size {size}");
+        }
+    }
+
     #[test]
     fn catmull_rom_passes_through_points() {
         let p = [Pt::new(0.0, 0.0), Pt::new(50.0, 20.0), Pt::new(100.0, 0.0)];
         let c = catmull_rom(&p);
         assert!(c.iter().any(|q| q.dist(p[1]) < 1e-9));
         assert_eq!(c[0], p[0]);
+    }
+
+    /// The curve must keep bending up to the ends of a section, as Diamino draws it. Flat ends cut
+    /// up to 1 mm off curved pieces, which then seemed to overlap their neighbours.
+    #[test]
+    fn curve_keeps_bending_at_its_ends() {
+        let y = |x: f64| 20.0 - (x - 50.0).powi(2) / 125.0;
+        for q in catmull_rom(&[Pt::new(0.0, 0.0), Pt::new(50.0, 20.0), Pt::new(100.0, 0.0)]) {
+            assert!((q.y - y(q.x)).abs() < 1e-6, "({}, {}) should be at y = {}", q.x, q.y, y(q.x));
+        }
     }
 }

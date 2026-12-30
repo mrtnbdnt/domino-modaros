@@ -26,7 +26,11 @@ together with Domino-Marker Making.
 
 ## Not ready yet
 
-Drawing curves and the other line, piece, grading and measuring tools are in their places but answer "not ready
-yet". Modaros cannot write `.MDL` files yet, so keep Modaris for finished work.
+**Drawing curves** (F1, then `b`) is in the code and comes with the next installer: click the points, then
+double-click or press Enter to finish. Esc drops the curve.
+
+The other line, piece, grading and measuring tools are in their places but answer "not ready
+yet". Saving as `.MDL` is built but switched off until files changed by Modaros have been tested in
+Modaris, so keep Modaris for finished work. The `.MDL` you open is never changed.
 
 After opening a model, Modaros lists anything in it that is not shown.

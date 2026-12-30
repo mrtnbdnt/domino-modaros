@@ -27,7 +27,12 @@ impl eframe::App for App {
         let mut chosen: Chosen = None;
         let blocked = self.rename.is_some() || self.about || !self.notes.is_empty();
         if !blocked && !egui::Popup::is_any_open(ctx) {
-            chosen = shortcut_hit(&self.catalog, self.page, &events, ctx.wants_keyboard_input());
+            // Enter ends a curve that is being drawn, and otherwise belongs to the zoom box.
+            if !self.curve.is_empty() && ctx.input(|i| i.key_pressed(egui::Key::Enter)) {
+                self.finish_curve();
+            } else {
+                chosen = shortcut_hit(&self.catalog, self.page, &events, ctx.wants_keyboard_input());
+            }
             if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
                 self.stop_tool();
             }

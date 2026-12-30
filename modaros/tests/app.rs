@@ -7,6 +7,7 @@ use modaros::model::*;
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
+mod common;
 
 #[derive(Default)]
 struct Said {
@@ -31,7 +32,7 @@ impl Ask for Fake {
         s.recover.unwrap_or(Answer::Save)
     }
     fn open_path(&mut self) -> Option<PathBuf> { self.0.borrow().open.clone() }
-    fn save_path(&mut self, _: &str) -> Option<PathBuf> { self.0.borrow().save.clone() }
+    fn save_path(&mut self, _: &str, _: bool) -> Option<PathBuf> { self.0.borrow().save.clone() }
     fn tell(&mut self, t: &str) { self.0.borrow_mut().told.push(t.into()) }
 }
 
@@ -99,7 +100,7 @@ fn every_ready_command_does_something() {
 fn not_ready_command_changes_nothing() {
     let (mut a, _, _) = app("nr");
     let before = a.pattern().clone();
-    a.run("COM_BEZIER", "0");
+    a.run("COM_SEMICIR", "0");
     assert_eq!(*a.pattern(), before);
     assert_eq!(a.help, "not ready yet");
 }
@@ -388,4 +389,37 @@ fn a_recovery_copy_can_be_deleted_or_kept() {
     a.start();
     assert!(!r.join("1.mdro").exists());
     assert_eq!(a.pattern().name, "New model");
+}
+
+#[test]
+fn a_model_is_saved_as_a_new_mdl() {
+    use common::*;
+    let (mut a, said, d) = app("mdl");
+    let original = d.join("a.mdl");
+    std::fs::write(&original, graded().0.b).unwrap();
+    a.open(&original);
+    a.notes.clear();
+    a.run("COM_BEZIER", "0");
+    let s = &a.pattern().sheets[0];
+    let (on, at) = (Some(s.id), [(20., 20.), (40., 30.), (60., 20.)].map(|(x, y)| s.to_desk(Pt::new(x, y))));
+    at.iter().for_each(|&q| a.click(q, on));
+    a.finish_curve();
+    assert!(a.history.dirty());
+    // Until it is offered, the name gets the ending of Modaros's own files.
+    said.borrow_mut().save = Some(d.join("b.mdl"));
+    a.mdl_offered = false;
+    a.run("COM_SAVE", "0");
+    assert!(d.join("b.mdl.mdro").exists() && !d.join("b.mdl").exists());
+    a.mdl_offered = true;
+    a.run("COM_SAVE", "0");
+    assert!(d.join("b.mdl").exists() && !a.history.dirty() && a.title() == "b.mdl", "{:?}", said.borrow().told);
+    said.borrow_mut().save = Some(original.clone());
+    a.run("COM_SAVE", "0");
+    assert!(said.borrow().told.last().unwrap().contains("already a file"));
+    assert_eq!(std::fs::read(&original).unwrap(), graded().0.b);
+    // Work that does not fit in the file still counts as not saved.
+    a.run("COM_CREEFEUILLE", "0");
+    said.borrow_mut().save = Some(d.join("c.mdl"));
+    a.run("COM_SAVE", "0");
+    assert!(d.join("c.mdl").exists() && a.history.dirty());
 }

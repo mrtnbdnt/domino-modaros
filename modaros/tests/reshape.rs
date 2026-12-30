@@ -12,7 +12,7 @@ impl Ask for Quiet {
     fn yes_no(&mut self, _: &str) -> bool { true }
     fn recover(&mut self, _: &str) -> Answer { Answer::Cancel }
     fn open_path(&mut self) -> Option<PathBuf> { None }
-    fn save_path(&mut self, _: &str) -> Option<PathBuf> { None }
+    fn save_path(&mut self, _: &str, _: bool) -> Option<PathBuf> { None }
     fn tell(&mut self, t: &str) { panic!("{t}") }
 }
 
@@ -184,4 +184,27 @@ fn drawing_shortcuts() {
         let e = Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers };
         assert_eq!(shortcut_hit(&a.catalog, page, &[e], false).map(|h| h.0).as_deref(), Some(want));
     }
+}
+
+#[test]
+fn draw_a_curve_with_clicks() {
+    let mut a = opened_with("curve", listed());
+    let count = |a: &App| a.pattern().sheets[0].objects.len();
+    let n = count(&a);
+    let (p, on) = desk(&a, 30., 20.);
+    let at = [(0., 0.), (15., 10.), (35., 10.)].map(|(x, y)| p + Pt::new(x, y));
+    a.run("COM_BEZIER", "0");
+    a.click(at[0], on);
+    a.click(at[0], on);
+    assert_eq!((a.curve.len(), a.help.as_str()), (1, "Click at least two points"));
+    a.click(at[1], on);
+    a.click(at[2], on);
+    // The second click of a double-click ends the curve.
+    a.click(at[2], on);
+    assert_eq!((count(&a), a.help.as_str(), a.curve.len(), a.tool), (n + 1, "Curve drawn", 0, Tool::Curve));
+    a.click(at[0], on);
+    a.stop_tool();
+    assert_eq!((count(&a), a.curve.len(), a.tool), (n + 1, 0, Tool::Select));
+    a.run("COM_UNDO", "0");
+    assert_eq!(count(&a), n);
 }

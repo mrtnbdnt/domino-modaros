@@ -7,7 +7,7 @@ use crate::geom::{BBox, Pt};
 use crate::grade::{self, Axis, Move};
 use crate::layout::Bars;
 use crate::model::{History, Id, Pattern, Sheet, MARGIN};
-use crate::{file, import};
+use crate::{file, import, mdl_file};
 use eframe::egui::{pos2, vec2, Event, Key, Modifiers, Pos2, Rect};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -31,7 +31,8 @@ pub trait Ask {
     /// About work left by a crash: Save opens it, Discard deletes it, Cancel leaves it for later.
     fn recover(&mut self, text: &str) -> Answer;
     fn open_path(&mut self) -> Option<PathBuf>;
-    fn save_path(&mut self, name: &str) -> Option<PathBuf>;
+    /// Where to save. `.MDL` is a choice when `mdl` is set.
+    fn save_path(&mut self, name: &str, mdl: bool) -> Option<PathBuf>;
     fn tell(&mut self, text: &str);
 }
 
@@ -72,8 +73,10 @@ impl Ask for Boxes {
             .add_filter("All files", &["*"])
             .pick_file()
     }
-    fn save_path(&mut self, name: &str) -> Option<PathBuf> {
-        rfd::FileDialog::new().add_filter("Modaros pattern", &["mdro"]).set_file_name(format!("{name}.mdro")).save_file()
+    fn save_path(&mut self, name: &str, mdl: bool) -> Option<PathBuf> {
+        let d = rfd::FileDialog::new().add_filter("Modaros pattern", &["mdro"]);
+        let d = if mdl { d.add_filter("Modaris model, as a new file", &["mdl"]) } else { d };
+        d.set_file_name(format!("{name}.mdro")).save_file()
     }
     fn tell(&mut self, text: &str) {
         rfd::MessageDialog::new().set_title("Modaros").set_level(rfd::MessageLevel::Warning).set_description(text).show();
@@ -197,12 +200,14 @@ pub enum Tool {
     Notch,
     /// Drawing straight lines; holds the first end.
     Straight(Option<Spot>),
+    /// Drawing curves; the points so far are in `App::curve`.
+    Curve,
 }
 
 impl Tool {
     /// Whether the points of the lines are shown to be clicked.
     pub fn uses_points(self) -> bool {
-        matches!(self, Tool::Reshape | Tool::Grade | Tool::Equate(_) | Tool::Insert | Tool::Delete | Tool::Notch | Tool::Straight(_))
+        matches!(self, Tool::Reshape | Tool::Grade | Tool::Equate(_) | Tool::Insert | Tool::Delete | Tool::Notch | Tool::Straight(_) | Tool::Curve)
     }
 }
 
@@ -290,6 +295,10 @@ pub struct App {
     /// The typed X and Y distances.
     pub by: [String; 2],
     pub quitting: bool,
+    /// The points of the curve that is being drawn.
+    pub curve: Vec<Spot>,
+    /// Whether `.MDL` is offered when saving.
+    pub mdl_offered: bool,
     pub updates: updater::Updater,
     ask: Box<dyn Ask>,
     recovery: PathBuf,
@@ -362,6 +371,7 @@ fn action(id: &str) -> Option<Act> {
         },
         "COM_INSERT_PT" => |a| a.take_up(Tool::Insert, "Click on a line to add a point there"),
         "COM_SUPPRIME" => |a| a.take_up(Tool::Delete, "Click a point, a notch or a line to delete it"),
+        "COM_BEZIER" => |a| a.take_up(Tool::Curve, "Click the points of the curve one after the other"),
         "COM_ADDCRAN" => |a| a.take_up(Tool::Notch, "Click on a line to put a notch there"),
         "COM_DROITE" => |a| a.take_up(Tool::Straight(None), "Click the first end of the line. Click a point to join the line to it"),
         "COM_GRAD_CL" => |a| {
@@ -520,6 +530,8 @@ impl App {
             help: String::new(),
             notes: Vec::new(),
             about: false,
+            curve: Vec::new(),
+            mdl_offered: mdl_file::OFFERED,
             updates: updater::Updater::new("modaros.exe"),
             rename: None,
             picked: None,
@@ -701,6 +713,7 @@ impl App {
         if matches!(self.tool, Tool::Arrange(Some(_))) {
             self.tool = Tool::Arrange(None);
         }
+        self.curve.clear();
         // After an undo the first end may be on a point that is gone.
         if matches!(self.tool, Tool::Straight(Some(_))) {
             self.tool = Tool::Straight(None);
@@ -795,7 +808,11 @@ impl App {
             Some(p) => p,
             None => {
                 let name = self.path.as_ref().and_then(|p| p.file_stem()).map_or(self.pattern().name.clone(), |n| n.to_string_lossy().into_owned());
-                let Some(p) = self.ask.save_path(&name) else { return false };
+                let mdl = self.mdl_offered && self.pattern().is_model();
+                let Some(p) = self.ask.save_path(&name, mdl) else { return false };
+                if mdl && p.extension().is_some_and(|x| x.eq_ignore_ascii_case("mdl")) {
+                    return self.save_mdl(p);
+                }
                 if p.extension().is_some_and(|x| x.eq_ignore_ascii_case("mdro")) {
                     p
                 } else {
@@ -823,6 +840,33 @@ impl App {
                 false
             }
         }
+    }
+
+    /// Saves a model as a new `.MDL`. Returns whether all of the work is in it.
+    fn save_mdl(&mut self, to: PathBuf) -> bool {
+        let left_out = match mdl_file::left_out(self.pattern()) {
+            Ok(l) => l,
+            Err(e) => {
+                self.ask.tell(&e);
+                return false;
+            }
+        };
+        let list = left_out.iter().map(|l| format!("• {l}")).collect::<Vec<_>>().join("\n");
+        if !left_out.is_empty() && !self.ask.yes_no(&format!("An .MDL file cannot hold this:\n{list}\n\nSave the rest? Save as .mdro as well to keep everything.")) {
+            return false;
+        }
+        if let Err(e) = mdl_file::save(self.pattern(), &to) {
+            self.ask.tell(&e);
+            return false;
+        }
+        self.help = format!("Saved {}, and read back in every size", to.display());
+        if !left_out.is_empty() {
+            return false;
+        }
+        self.path = Some(to);
+        self.history.mark_saved();
+        file::clear_recovery(&self.recovery);
+        true
     }
 
     /// Called often with the time in seconds; writes the recovery copy when it is due.
@@ -922,7 +966,7 @@ impl App {
                     self.equate(from);
                 }
             }
-            Tool::Insert | Tool::Delete | Tool::Notch | Tool::Straight(_) => self.draw(at, on),
+            Tool::Insert | Tool::Delete | Tool::Notch | Tool::Straight(_) | Tool::Curve => self.draw(at, on),
         }
     }
 
@@ -994,11 +1038,32 @@ impl App {
             }
             Tool::Straight(Some(from)) => {
                 let to = self.pattern().spot(sheet, here, reach);
-                self.reshape("Straight", |p, _| p.add_line(from, to).map(|()| "Line drawn".into()));
+                self.reshape("Straight", |p, _| p.add_line(&[from, to]).map(|()| "Line drawn".into()));
                 self.tool = Tool::Straight(None);
+            }
+            Tool::Curve => {
+                if self.curve.last().is_some_and(|l| l.sheet == sheet && l.at.dist(here) <= reach) {
+                    return self.finish_curve();
+                }
+                if self.curve.last().is_some_and(|l| l.sheet != sheet) {
+                    self.help = "Go on with the curve on the sheet where it began. Esc drops it".into();
+                    return;
+                }
+                self.curve.push(self.pattern().spot(sheet, here, reach));
+                self.help = "Click the next point. Double-click the last one, or press Enter, to finish. Esc drops the curve".into();
             }
             _ => {}
         }
+    }
+
+    /// Ends the curve that is being drawn.
+    pub fn finish_curve(&mut self) {
+        if self.curve.len() < 2 {
+            self.help = "Click at least two points".into();
+            return;
+        }
+        let through = std::mem::take(&mut self.curve);
+        self.reshape("Curve", |p, _| p.add_line(&through).map(|()| "Curve drawn".into()));
     }
 
     fn move_picked(&mut self, by: Pt) {
@@ -1140,6 +1205,7 @@ impl App {
 
     /// Esc: puts the tool away.
     pub fn stop_tool(&mut self) {
+        self.curve.clear();
         self.table = None;
         self.picked = None;
         self.drag = None;

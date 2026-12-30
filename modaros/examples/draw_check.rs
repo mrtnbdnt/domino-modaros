@@ -94,7 +94,7 @@ fn check(f: &str) {
         let mut e = p.clone();
         let from = e.spot(*sheet, a, 1e-3);
         let to = e.spot(*sheet, m + Pt::new(3.0, 7.0), 1e-3);
-        match e.add_line(from, to) {
+        match e.add_line(&[from, to]) {
             Err(w) => no("add line", w),
             Ok(()) => {
                 *n.entry("lines added").or_default() += 1;

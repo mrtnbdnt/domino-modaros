@@ -50,7 +50,7 @@ fn missing(p: &Pattern) -> Vec<&String> {
 }
 
 impl Pattern {
-    fn is_model(&self) -> bool {
+    pub fn is_model(&self) -> bool {
         self.source.as_ref().is_some_and(|s| s.bytes.get(2..11) == Some(b"INCALEFID"))
     }
 

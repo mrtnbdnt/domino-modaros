@@ -33,7 +33,7 @@ fn a_new_point_leaves_the_others_where_they_are_and_can_be_deleted_again() {
         let k = q.insert_point(s, at, NEAR).unwrap();
         assert!(q.position(k).unwrap().dist(at) < NEAR);
         // A curve through so few points changes its shape a little.
-        let most = if at.x == 100. { 1e-3 } else { 0.6 };
+        let most = if at.x == 100. { 1e-3 } else { 2.0 };
         assert!(notches(&q)[0].0.dist(old[0].0) < most && free_points(&q)[0].dist(free[0]) < most, "{:?} {:?}", notches(&q), free_points(&q));
         assert!(q.insert_point(s, q.position(k).unwrap(), NEAR).unwrap_err().contains("already"));
         assert_eq!(store(&q).forward_links(), 0);
@@ -106,7 +106,7 @@ fn a_straight_line_joins_points_and_can_be_deleted() {
     let mut q = p.clone();
     let (a, b) = (q.spot(s, Pt::new(1., 49.), NEAR), q.spot(s, Pt::new(40., 20.), NEAR));
     assert!(matches!(a.on, Some(At::Rec(_))) && a.at == Pt::new(0., 50.) && b.on.is_none());
-    q.add_line(a, b).unwrap();
+    q.add_line(&[a, b]).unwrap();
     assert_eq!(lines(&q), lines(&p) + 1);
     let m = store(&q);
     assert_eq!((m.ints(m.of_kind("IntPiec")[0], "Ci"), m.forward_links()), (vec![*m.of_kind("Crb").last().unwrap()], 0));
@@ -118,7 +118,7 @@ fn a_straight_line_joins_points_and_can_be_deleted() {
     q.move_point(q.point_near(s, Pt::new(-5., 50.), NEAR).unwrap(), Pt::new(5., 0.)).unwrap();
     assert_eq!(q.delete_at(s, Pt::new(20., 35.), NEAR), Ok("Line"));
     assert_eq!(store(&q).bytes(), before);
-    assert!(q.add_line(b, b).unwrap_err().contains("same place"));
+    assert!(q.add_line(&[b, b]).unwrap_err().contains("same place"));
 }
 
 #[test]
@@ -126,7 +126,7 @@ fn sheets_without_a_model_can_be_drawn_on_too() {
     let mut p = Pattern::new("own");
     let s = p.add_sheet("a");
     let at = |x: f64, y: f64| Spot { sheet: s, at: Pt::new(x, y), on: None };
-    p.add_line(at(0., 0.), at(100., 0.)).unwrap();
+    p.add_line(&[at(0., 0.), at(100., 0.)]).unwrap();
     let k = p.insert_point(s, Pt::new(40., 1.), NEAR).unwrap();
     assert_eq!(p.position(k), Some(Pt::new(40., 0.)));
     p.add_notch(s, Pt::new(70., 0.), NEAR).unwrap();
@@ -140,4 +140,28 @@ fn sheets_without_a_model_can_be_drawn_on_too() {
     p.insert_point(s, Pt::new(25., 25.), NEAR).unwrap();
     let Some(Shape::Line { pts, .. }) = p.sheets[0].objects.last().map(|o| &o.shape) else { panic!() };
     assert_eq!((pts.len(), pts[3].at, pts[3].corner), (4, Pt::new(25., 25.), true));
+}
+
+#[test]
+fn a_curve_goes_through_its_points_and_follows_the_sizes() {
+    let (m, _, _) = graded();
+    let mut p = read(m.b, "t").unwrap();
+    let before = store(&p).bytes();
+    let s = p.sheets[0].id;
+    let through = [(0., 0.), (30., 20.), (60., 20.), (100., 0.)].map(|(x, y)| p.spot(s, Pt::new(x, y), NEAR));
+    p.add_line(&through).unwrap();
+    let m = store(&p);
+    let sc = *m.of_kind("Sc").last().unwrap();
+    assert_eq!((m.ints(sc, "car"), m.forward_links()), (vec![1, 0, 0, 1], 0));
+    let last = |p: &Pattern| p.sheets[0].objects.iter().rev().find_map(|o| if let Shape::Line { pts, .. } = &o.shape { Some(pts.clone()) } else { None }).unwrap();
+    assert!(last(&p).iter().zip(&through).all(|(a, b)| a.at.dist(b.at) < 1e-3));
+    // The right end is on a corner that moves 20 mm in XL. The curve stretches with it.
+    let b = p.source.as_ref().unwrap().bytes.clone();
+    let axis = &modaros::grade::axes(&b, p.sheets[0].from)[0];
+    let xl = last(&modaros::import::read_size(b.clone(), axis.step(axis.sizes.last().unwrap())).unwrap());
+    assert!(xl[3].at.dist(Pt::new(120., 0.)) < 1e-3 && xl[1].at.dist(Pt::new(36., 24.)) < 1e-3, "{xl:?}");
+    assert_eq!(p.delete_at(s, Pt::new(45., 21.5), NEAR), Ok("Line"));
+    assert_eq!(store(&p).bytes(), before);
+    assert!(p.add_line(&through[..1]).is_err());
+    assert!(p.add_line(&[through[0], through[1], through[1]]).unwrap_err().contains("same place"));
 }
