@@ -254,17 +254,17 @@ impl Model {
                 v.iter().any(|x| (x - v[0]).abs() > 1e-9)
             });
             match varying {
-                None => {
-                    dx += xs[0];
-                    dy += ys[0];
-                }
+                // The same in every size: nothing moves.
+                None => {}
                 Some(axis) => {
                     let t = at.get(axis).copied().unwrap_or(0.0);
                     let mut pts: Vec<(f64, f64, f64)> = (0..n).map(|k| (pos[k].get(axis).copied().unwrap_or(0.0), xs[k], ys[k])).collect();
                     pts.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
-                    let (x, y) = interp(&pts, t);
-                    dx += x;
-                    dy += y;
+                    // Some rules hold the position of the point instead of its move. Only the change from the
+                    // base size counts.
+                    let ((x, y), (x0, y0)) = (interp(&pts, t), interp(&pts, 0.0));
+                    dx += x - x0;
+                    dy += y - y0;
                 }
             }
         }
@@ -529,6 +529,19 @@ pub(crate) mod tests {
         assert!((width("3") - 110.0).abs() < 1e-4, "one size up");
         assert!(m.outline("SQ", &["9"]).is_err());
         assert!(m.outline("NOPE", &["2"]).is_err());
+    }
+
+    /// Some rules hold where the point is in each size (90, 110), not how far it moves (-10, 10).
+    #[test]
+    fn a_rule_that_holds_positions_gives_the_same_sizes() {
+        let two = |a: f32, z: f32| [a.to_le_bytes(), z.to_le_bytes()].concat();
+        let mut b = sample();
+        let at = b.windows(8).position(|w| w == two(-10.0, 10.0)).unwrap();
+        b[at..at + 8].copy_from_slice(&two(90.0, 110.0));
+        let (m, n) = (Model::parse(&sample()).unwrap(), Model::parse(&b).unwrap());
+        for size in ["1", "2", "3"] {
+            assert_eq!(m.outline("SQ", &[size]), n.outline("SQ", &[size]), "size {size}");
+        }
     }
 
     #[test]
