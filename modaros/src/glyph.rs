@@ -5,9 +5,12 @@
 //! Lines starting with `@` are shared shapes. Operations (points are `x,y`, y goes down):
 //! `l c pts` line, `d c pts` dashed line, `b c w pts` line of width w, `s c pts` smooth curve,
 //! `S c pts` dashed curve, `f c pts` filled shape, `p c pts` filled shape with an outline,
+//! `G c c pts` filled shape that goes from the first colour at the top to the second at the bottom,
 //! `o c x,y r` circle, `O c x,y r` disc, `q c x,y` small square, `x c x,y` cross,
 //! `a c from to` thin arrow, `A c from to` block arrow, `t c x,y size text` text,
 //! `@name x,y scale [turn]` a shared shape (a negative scale mirrors it left to right).
+//! Colours are one letter (see `color`) or `#rrggbb`, with two more digits for how solid it is.
+//! The page buttons are made by `tools/page_icons.py`.
 
 use eframe::egui::{pos2, vec2, Align2, Color32, FontId, Mesh, Painter, Pos2, Rect, Shape, Stroke, StrokeKind};
 use std::collections::HashMap;
@@ -19,6 +22,7 @@ const SOURCE: &str = include_str!("../assets/icons.txt");
 enum Op {
     Line(Color32, f32, Vec<Pos2>, bool),
     Fill(Color32, bool, Vec<Pos2>, Vec<[usize; 3]>),
+    Shade(Color32, Color32, Vec<Pos2>, Vec<[usize; 3]>),
     Circle(Color32, Pos2, f32, bool),
     Square(Color32, Pos2),
     Cross(Color32, Pos2),
@@ -35,6 +39,15 @@ struct Icon {
 const INK: Color32 = Color32::from_rgb(20, 24, 32);
 
 fn color(c: &str) -> Result<Color32, String> {
+    if let Some(h) = c.strip_prefix('#') {
+        let v = u32::from_str_radix(h, 16).map_err(|_| format!("unknown colour {c}"))?;
+        let [r, g, b, a] = match h.len() {
+            6 => (v << 8 | 0xff).to_be_bytes(),
+            8 => v.to_be_bytes(),
+            _ => return Err(format!("unknown colour {c}")),
+        };
+        return Ok(Color32::from_rgba_unmultiplied(r, g, b, a));
+    }
     let (r, g, b) = match c {
         "k" => return Ok(INK),
         "w" => (250, 251, 253),
@@ -85,6 +98,16 @@ fn smooth(p: &[Pos2]) -> Vec<Pos2> {
     out
 }
 
+fn triangles(p: &[Pos2]) -> Option<Vec<[usize; 3]>> {
+    let poly: Vec<crate::geom::Pt> = p.iter().map(|p| crate::geom::Pt::new(p.x as f64, p.y as f64)).collect();
+    let mut t = crate::geom::triangulate(&poly);
+    // `triangulate` counts the points anticlockwise.
+    if crate::geom::ccw_points(&poly).first() != poly.first() {
+        t.iter_mut().flatten().for_each(|k| *k = p.len() - 1 - *k);
+    }
+    Some(t).filter(|t| !t.is_empty())
+}
+
 fn op(s: &str) -> Result<Op, String> {
     let w: Vec<&str> = s.split_whitespace().collect();
     let arg = |k: usize| w.get(k).copied().ok_or(format!("too short: {s}"));
@@ -105,12 +128,13 @@ fn op(s: &str) -> Result<Op, String> {
         "S" => Op::Line(c, 1.0, smooth(&pts(2, 2)?), true),
         "f" | "p" => {
             let p = pts(2, 3)?;
-            let poly: Vec<crate::geom::Pt> = p.iter().map(|p| crate::geom::Pt::new(p.x as f64, p.y as f64)).collect();
-            let tri = crate::geom::triangulate(&poly);
-            if tri.is_empty() {
-                return Err(format!("cannot fill: {s}"));
-            }
+            let tri = triangles(&p).ok_or(format!("cannot fill: {s}"))?;
             Op::Fill(c, w[0] == "p", p, tri)
+        }
+        "G" => {
+            let p = pts(3, 3)?;
+            let tri = triangles(&p).ok_or(format!("cannot fill: {s}"))?;
+            Op::Shade(c, color(arg(2)?)?, p, tri)
         }
         "o" | "O" => Op::Circle(c, point(arg(2)?)?, num(arg(3)?)?, w[0] == "O"),
         "q" => Op::Square(c, point(arg(2)?)?),
@@ -122,8 +146,8 @@ fn op(s: &str) -> Result<Op, String> {
             let n = vec2(-d.y, d.x);
             let neck = b - d * 6.0;
             let p = vec![a + n * 1.7, neck + n * 1.7, neck + n * 4.5, b, neck - n * 4.5, neck - n * 1.7, a - n * 1.7];
-            let poly: Vec<crate::geom::Pt> = p.iter().map(|p| crate::geom::Pt::new(p.x as f64, p.y as f64)).collect();
-            Op::Fill(c, false, p, crate::geom::triangulate(&poly))
+            let tri = triangles(&p).unwrap_or_default();
+            Op::Fill(c, false, p, tri)
         }
         "t" => Op::Text(c, point(arg(2)?)?, num(arg(3)?)?, w[4..].join(" ")),
         k => return Err(format!("unknown operation {k}")),
@@ -224,6 +248,21 @@ fn draw(p: &Painter, i: &Icon, at: Place, px: f32) {
                 p.add(Shape::mesh(m));
                 p.add(Shape::closed_line(pts, if *outline { pen(INK, 1.0) } else { Stroke::new(0.6, *c) }));
             }
+            Op::Shade(top, bottom, pts, tri) => {
+                let (y0, y1) = pts.iter().fold((f32::MAX, f32::MIN), |(a, b), q| (a.min(q.y), b.max(q.y)));
+                let mut m = Mesh::default();
+                for q in pts {
+                    m.colored_vertex(at.put(*q), top.lerp_to_gamma(*bottom, (q.y - y0) / (y1 - y0).max(0.01)));
+                }
+                for t in tri {
+                    m.add_triangle(t[0] as u32, t[1] as u32, t[2] as u32);
+                }
+                p.add(Shape::mesh(m));
+                // A thin line in the same colour softens the edge. On see-through shapes it would show.
+                if top.is_opaque() {
+                    p.add(Shape::closed_line(pts.iter().map(|&q| at.put(q)).collect(), Stroke::new(0.6, top.lerp_to_gamma(*bottom, 0.5))));
+                }
+            }
             Op::Circle(c, q, r, full) => {
                 let (q, r) = (at.put(*q), r * at.k);
                 if *full {
@@ -262,6 +301,20 @@ fn draw(p: &Painter, i: &Icon, at: Place, px: f32) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_hollow_shape_is_filled_inside_only_in_either_direction() {
+        use eframe::egui::pos2;
+        let mut l = vec![pos2(0., 0.), pos2(30., 0.), pos2(30., 10.), pos2(10., 10.), pos2(10., 40.), pos2(0., 40.)];
+        for _ in 0..2 {
+            let area = |t: &[usize; 3]| ((l[t[1]] - l[t[0]]).rot90().dot(l[t[2]] - l[t[0]])).abs() / 2.;
+            let t = super::triangles(&l).unwrap();
+            assert!((t.iter().map(area).sum::<f32>() - 600.).abs() < 1e-3);
+            // The middle of every triangle lies in one of the two arms.
+            assert!(t.iter().map(|t| (l[t[0]].to_vec2() + l[t[1]].to_vec2() + l[t[2]].to_vec2()) / 3.).all(|m| m.x < 10. || m.y < 10.));
+            l.reverse();
+        }
+    }
+
     #[test]
     fn every_drawing_can_be_read() {
         super::check().unwrap();
