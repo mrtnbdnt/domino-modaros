@@ -11,8 +11,8 @@ use crate::layout::zones;
 use crate::theme;
 use eframe::egui::{self, vec2, Align2, Color32, FontId, Rect, Response, Sense, Ui, ViewportCommand};
 
-/// A chosen command and its argument.
-type Chosen = Option<(String, String)>;
+/// A chosen command.
+type Chosen = Option<String>;
 
 const FONT: FontId = FontId::proportional(13.0);
 
@@ -55,14 +55,14 @@ impl eframe::App for App {
         }
         bars::windows(self, ctx);
         self.updates.show(ctx);
-        if let Some((id, arg)) = chosen {
-            self.run(&id, &arg);
+        if let Some(id) = chosen {
+            self.run(&id);
         } else if let Some(p) = dropped {
             self.open_dropped(&p);
         }
 
         if closing && !self.quitting {
-            self.run("COM_QUIT", "0");
+            self.run("quit");
             if !self.quitting {
                 ctx.send_viewport_cmd(ViewportCommand::CancelClose);
             }
@@ -104,6 +104,6 @@ fn button(ui: &mut Ui, r: Rect, name: &str, key: &str, ready: bool, on: bool) ->
 /// What the help line says about a command.
 fn describe(label: &str, key: &str, id: &str) -> String {
     let key = if key.is_empty() { String::new() } else { format!("   ({key})") };
-    let later = if is_ready(id) || id.starts_with("COM_DECKPAGE") { "" } else { "   - not ready yet" };
+    let later = if is_ready(id) || id.starts_with("deck_page_") { "" } else { "   - not ready yet" };
     format!("{label}{key}{later}")
 }

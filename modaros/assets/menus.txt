@@ -1,0 +1,736 @@
+# Every menu, guided function and tool page of Modaros, in the order they are shown.
+#
+#   menu NAME / guided NAME / panel ID NAME   starts a menu or a group of tools
+#   id | name | keys                          a function; keys are separated by spaces, and only the first is shown.
+#                                             "hidden:" in front of a key keeps it off the screen
+#   > NAME ... <                              a menu inside the menu
+#   ---   = TEXT   @PANEL                     a line, a line of text, a group of tools
+
+menu File
+  new | New | Ctrl+N
+  open_model | Open Model | Ctrl+O
+  insert_model | Insert Model | Ctrl+I
+  save | Save | Ctrl+E
+  save_as | Save as... | Ctrl+T
+  save_selection | Save Selection
+  save_restricted_model | Save Restricted Model
+  ---
+  import | Import...
+  export | Export...
+  ---
+  export_aama_format | Export AAMA Format
+  export_astm_format | Export ASTM Format
+  ---
+  import_pgs_file | Import PGS File
+  import_pgs_database | Import PGS Database
+  ---
+  model_validation | Model Validation | V
+  ---
+  > Verifications
+    verify_notches_all_sizes | Verify Notches (All sizes)
+    verify_notches_overlap | Verify Notches Overlap
+    verify_piece_articles | Verify Piece Articles
+    verify_multi_base_variants | Verify Multi-Base Variants
+  <
+  ---
+  > Reference
+    insert_reference_model | Insert Reference Model
+    split_piece | Split Piece
+    = Conversion
+    split_model | Split Model
+  <
+  ---
+  access_paths | Access Paths | Ctrl+J
+  > Printing
+    print_variants | Print Variants
+    print_model | Print Model
+    characteristics | Characteristics
+    small_characteristics | Small Characteristics
+  <
+  selection_drawing | Selection Drawing
+  ---
+  quit | Quit | Ctrl+X
+
+menu Edit
+  edit | Edit | E
+  text_on_line | Text on Line | Alt+F6
+  text_on_fold | Text on Fold
+  rename | Rename
+  paste_name | Paste Name
+  field_duplicate | field Duplicate
+  ---
+  ref_file_name | Ref.File Name
+  ---
+  undo | Undo | Ctrl+Z
+  ---
+
+menu Sheet
+  new_sheet | New Sheet | N
+  copy | Copy | Ctrl+C
+  delete | Delete | z
+  ---
+  sheet_sel | Sheet Sel. | i
+  variant_selection | Variant Selection
+  flat_pattern_selection | Flat Pattern Selection | Alt+q
+  arrange | Arrange | End
+  arrange_all | Arrange all | j J
+  reorder | Reorder
+  arrangement_record | Arrangement Record | Alt+f
+  ---
+  recentre | Recentre | Home
+  next | Next | PageDown
+  previous | Previous | PageUp
+  transparent | Transparent | Alt+k
+  adjust | Adjust | a
+  ---
+  selective_visu | Selective Visu. | 7
+  visu_all | Visu. all | 8
+
+menu Corner Tools
+  > Corner Tool
+    default | Default
+    crossing | Crossing
+    step | Step
+    previous_symmetry | Previous Symmetry
+    next_symmetry | Next Symmetry
+    previous_turn_up | Previous Turn up
+    next_turn_up | Next Turn up
+    previous_perpendicular | Previous Perpendicular
+    next_perpendicular | Next Perpendicular
+    previous_variable_perpendicular | Previous Variable Perpendicular
+    next_variable_perpendicular | Next Variable Perpendicular
+    previous_smooth_perpendicular | Previous Smooth Perpendicular
+    next_smooth_perpendicular | Next Smooth Perpendicular
+    bevel | Bevel
+    previous_bevel | Previous Bevel
+    next_bevel | Next Bevel
+    void | Void
+    fillet | Fillet
+    mitered | Mitered
+    mitered_adv | Mitered Adv.
+    ---
+    mitered_v6 | Mitered V6
+  <
+  > Crossing
+    crossing | Crossing
+  <
+  > Step
+    step | Step
+  <
+  > Symmetry
+    previous_symmetry | Previous Symmetry
+    next_symmetry | Next Symmetry
+  <
+  > Turn up
+    previous_turn_up | Previous Turn up
+    next_turn_up | Next Turn up
+  <
+  > Perpendicular
+    previous_perpendicular | Previous Perpendicular
+    next_perpendicular | Next Perpendicular
+  <
+  > Variable Perpendicular
+    previous_variable_perpendicular | Previous Variable Perpendicular
+    next_variable_perpendicular | Next Variable Perpendicular
+  <
+  > Smooth perpendicular
+    previous_smooth_perpendicular | Previous Smooth Perpendicular
+    next_smooth_perpendicular | Next Smooth Perpendicular
+  <
+  > Bevel 1
+    bevel | Bevel
+  <
+  > Bevel 2
+    previous_bevel | Previous Bevel
+    next_bevel | Next Bevel
+  <
+  > Void
+    void | Void
+  <
+  > Fillet
+    fillet | Fillet
+  <
+  > Mitered
+    mitered | Mitered
+  <
+  > Mitered Advanced
+    mitered_adv | Mitered Adv.
+  <
+  ---
+  > Mitered V6 (Obsolete)
+    mitered_v6 | Mitered V6
+  <
+  ---
+  create_corner_tool | Create Corner Tool...
+  delete_corner_tool | Delete Corner Tool...
+  save_all_corners | Save all Corners
+  save_selected_corner | Save Selected Corner
+  replace_all_corners | Replace all Corners
+  replace_selected_corner | Replace Selected Corner
+
+menu Display
+  scale_1 | Scale 1
+  curve_points | Curve Points | P
+  print | Print | Alt+c
+  fpattern | FPattern | Ctrl+P
+  cut_piece | Cut Piece | Alt+F9 ,
+  > Seam/Cut
+    seam | Seam
+    cut | Cut
+    seam_cut | Seam & Cut
+  <
+  hide_sym_obj | Hide Sym. Obj. | Alt+o
+  point_s_names | Point's Names
+  hide_measures | Hide Measures | Alt+j
+  show_related_measures | Show Related Measures
+  text_on_lines_and_folds | Text on Lines and Folds | }
+  text_on_lines_and_folds_all_sizes | Text on Lines and Folds all Sizes
+  pleat_diagrams | Pleat Diagrams
+  full_nest_of_pleats | Full Nest of Pleats
+  pleat_marks | Pleat Marks
+  hide_logo_s_images | Hide Logo's Images
+  ---
+  notches | Notches
+  handles | Handles | H
+  sizes | Sizes | F10
+  ---
+  display_3d_substitute_piece | 3D Substitute Piece
+  ftype | FType | Ctrl+K
+  shrinkage | Shrinkage
+  show_hide_quality_areas | Show/Hide Quality Areas | 9
+  ---
+  title_block | Title Block | Ctrl+U
+  > Visualize EVT
+    grading | Grading
+    spec_grad_1 | Spec. Grad. 1
+    spec_grad_2 | Spec. Grad. 2
+  <
+  grid | Grid | G
+  scale | Scale | Ctrl+H
+  scale_origin | Scale Origin
+  opaque_move | Opaque Move
+  ---
+  show_hide_knife_action | Show/Hide Knife Action
+  show_protected_objects | Show Protected Objects | 6
+  display_3d_curves | Display 3D Curves
+  show_hide_model_sheet | Show/Hide Model Sheet
+  corner_reference | Corner Reference
+  > Points
+    by_type | By Type
+    same_visual_indicators | Same Visual Indicators
+    no_point | No Point
+  <
+
+menu Sizes
+  correspondence | Correspondence
+  model_sizes | Model Sizes
+  show_hide_all_sizes | Show/Hide all Sizes
+  check_correspondence | Check Correspondence
+  ---
+  sizes_grading | Grading
+  sizes_spec_grad_1 | Spec. Grad. 1
+  sizes_spec_grad_2 | Spec. Grad. 2
+
+menu Selection
+  sequence | Sequence | Alt+z
+  de_select | De-Select | Z
+  select_all_sheets | Select all Sheets | Ctrl+A
+  ---
+  > Object Type
+    point | Point
+    notch | Notch
+    current_notch | Current Notch
+    line | Line
+    piece | Piece
+    axis | Axis
+    mark | Mark
+    current_mark | Current Mark
+    pleat | Pleat
+  <
+  filter | Filter | Q
+  naming | Naming
+  recall_selection | Recall Selection
+  ---
+  links_and_constraints | Links and constraints
+  ---
+  notches_filter | Notches Filter | C
+  current_notches_filter | Current Notches Filter
+  points_filter | Points Filter
+  lines_filter | Lines Filter
+  pieces_filter | Pieces Filter
+  axis_filter | Axis Filter
+  ---
+  break_sizes | Break Sizes | F11
+  all_sizes | All Sizes | F12
+
+menu Macro
+  remote_control | Remote Control
+  macro_edit | Edit...
+  run_step_by_step | Run Step by Step
+
+menu Layers
+  > Organize
+    display_seam_cut_lines | Display Seam/Cut Lines | Alt+3
+    hidden_objects | Hidden Objects | Alt+0
+    ---
+    construction | Construction | Alt+1
+  <
+  rename_layer | Rename Layer
+  ---
+  insert | Insert | Insert
+  erase | Erase | g
+  isolate_symmetrical_objects | Isolate Symmetrical Objects | Alt+i
+  ---
+  view_all_layers | View all Layers | Alt+b
+  display_layers_colors | Display Layers Colors | Alt+x
+  ---
+  display_seam_cut_lines | Display Seam/Cut Lines | Alt+3
+  hidden_objects | Hidden Objects | Alt+0
+  ---
+  construction | Construction | Alt+1
+  base | Base | Alt+2
+
+menu Parameters
+  automatic_save | Automatic Save
+  click_precision | Click Precision
+  no_locks_control | No Locks Control
+  associat_param | Associat. Param. | k
+  actu_associat_param | Actu. Associat. Param. | w
+  assoc_param_clos | Assoc. Param. Clos. | W
+  plotter | Plotter
+  ---
+  > Length Unit
+    unit_inch_fraction | inch fraction
+    unit_mm | mm
+    unit_1_10_mm | 1/10 mm
+    unit_cm | cm
+    unit_1_16_inch | 1/16 inch
+    unit_1_32_inch | 1/32 inch
+    unit_1_10_inch | 1/10 inch
+  <
+  > Angle Unit
+    unit_decimal_degree | decimal degree
+    unit_grade | grade
+    unit_degree | degree
+  <
+  > Area Unit
+    unit_inch2_fraction | inch² fraction
+    unit_mm2 | mm²
+    unit_1_10_mm2 | 1/10 mm²
+    unit_cm2 | cm²
+    unit_dm2 | dm²
+    unit_1_16_inch2 | 1/16 inch²
+    unit_1_32_inch2 | 1/32 inch²
+    unit_1_10_inch2 | 1/10 inch²
+  <
+  > Scale Unit
+    unit_fraction | fraction
+    unit_real | real
+    unit_percent | percent
+  <
+
+menu Config.
+  show_hide_detached_menus | Show/Hide Detached Menus | Alt+Space
+  icon_text | Icon/Text | Ctrl+S
+  hide_help_bar | Hide Help Bar
+  hide_status_bar | Hide Status Bar
+  help_bar_on_top_of_window | Help Bar on Top of Window
+  status_bar_on_top_of_window | Status Bar on top of Window
+  pst_auto | .pst auto
+  ---
+  preferences | Preferences...
+  ---
+  configure | Configure | Alt+F4
+  move_control | Move Control | Alt+F5
+  ---
+  select_digit | Select Digit.
+  grab_digit | Grab Digit.
+  grab_button_box | Grab Button Box
+  ---
+  activate_mitered_v6_corner | Activate Mitered V6 Corner
+  ---
+  pack_name | Pack. Name
+
+menu Tool
+  > Tool 1
+  <
+  > Tool 2
+  <
+  > Tool 3
+  <
+
+menu Online Help
+  help_summary | Help Summary
+  current_help | Current Help | ;
+  online_help_ | ? | ?
+  version | Version
+
+guided Creation
+  model_creation | Model Creation
+  piece_article_creation | Piece Article Creation
+  turn_back_facing | Turn back Facing
+  dependent_turn_back_facing | Dependent Turn Back Facing
+  separate_facing | Separate Facing
+  dependent_separate_facing | Dependent Separate Facing
+  separate_parallel_facing | Separate Parallel Facing
+  dependent_separate_parallel_facing | Dependent Separate Parallel Facing
+  dart_cap | Dart Cap
+  fitting_dart | Fitting Dart
+  dependent_fitting_dart | Dependent Fitting Dart
+  flat_pattern_reconstruction | Flat Pattern Reconstruction
+  line_substitution | Line Substitution
+  partly_dependent_symmetry | Partly Dependent Symmetry
+
+guided Modification
+  pieces_renaming | Pieces Renaming
+  sleeve_head_dimensions_adaptation | Sleeve Head Dimensions Adaptation
+  gathered_sleeve | Gathered Sleeve
+  shoulder_parallel_modification | Shoulder Parallel Modification
+  shoulder_slope_modification | Shoulder Slope Modification
+  piece_length_modification | Piece Length Modification
+  hem_line_movement_and_extension | Hem Line Movement and Extension
+  modification_pleat | Pleat
+  dependent_pleat | Dependent Pleat
+  turn_up | Turn up
+  dart_rotation | Dart Rotation
+  dart_distribution | Dart Distribution
+
+guided Industrialization
+  style_line_and_derived_pieces_advanced | Style Line and Derived Pieces Advanced
+  style_line_and_derived_pieces | Style Line and Derived Pieces
+  specific_corner_application | Specific Corner Application
+  step_shaped_slit_definition | Step Shaped Slit Definition
+  perpendicular_corner_adjustment | Perpendicular Corner Adjustment
+  customized_corner_creation | Customized Corner Creation
+  notches_distance_adaptation | Notches Distance Adaptation
+  drill_hole_tool_assignment | Drill Hole Tool Assignment
+  cutline_to_seam_line_switch_advanced | Cutline to Seam Line Switch Advanced
+  cutline_to_seam_line_switch | Cutline to Seam Line Switch
+  internal_cut_extension_to_cutline | Internal Cut Extension to Cutline
+  internal_cut_hollowing_out | Internal Cut Hollowing out
+  symmetrical_piece_cut_preparation | Symmetrical Piece Cut Preparation
+
+guided Grading
+  numerical_size_addition | Numerical Size Addition
+  alpha_size_addition | Alpha Size Addition
+  special_grading_size_preparation | Special Grading Size Preparation
+  nest_merge | Nest Merge
+  grading_copy | Grading Copy
+  shoulder_parallel_grading | Shoulder Parallel Grading
+  copying_grading_by_sequence | Copying Grading by Sequence
+  piece_insertion_with_different_sizes | Piece Insertion with Different Sizes
+
+panel modaris_3d Modaris 3D
+  set_as_3d | Set as 3D | B
+  unset_3d_attribute | Unset 3D Attribute | Ctrl+Q
+  desk_of_stitches | Desk of Stitches | /
+  create_piece_to_stitch | Create Piece to Stitch
+  prints_display | Prints Display | Alt+F3
+  delete_prints | Delete Prints
+  check_3d_fitting | Check 3D Fitting | Alt+F7
+
+panel page_alt_f1 BodyClick,FitNet
+  @modaris_3d
+  @logos
+  @nomenclature
+  @fitnet
+
+panel page_f1 Construction
+  @points
+  @lines
+
+panel notches Notches
+  notches_notch | Notch | c
+  orientation | Orientation | Alt+u
+  force_notch_projection | Force Notch Projection
+  bisecting_line | Bisecting Line | Alt+y
+  perpendicular | Perpendicular | Alt+h
+  outside_notch | Outside Notch
+  marking | Marking | M
+  grain_cross_marking | Grain/Cross Marking
+
+panel page_f8 Control
+  @measurements
+  @dynamic_measurements
+  @assembly
+  @variants
+
+panel grading_control Grading Control
+  control | Control | Ctrl+G
+  nest | Nest | F9
+  complex_nest | Complex nest
+  packing | Packing | '
+  eff_packing | Eff. Packing
+  orient_2pts | Orient. 2pts
+
+panel piece Piece
+  piece_seam | Seam | o
+  piece_cut | Cut | y
+  imp_pce | Imp. Pce | 3
+  exp_pce | Exp. Pce | 4
+  imp_txt | Imp. Txt | Ctrl+3
+  exp_txt | Exp. Txt | Ctrl+4
+  channel | Channel
+  not_channel | Not Channel
+  internal_cut | Internal Cut.
+  man_seam_extr | Man. Seam Extr.
+  man_cut_extr | Man. Cut Extr.
+  seam_creation | Seam Creation
+  cut_creation | Cut Creation
+  exchange | Exchange
+  piece_shrink_adjust | Piece Shrink Adjust
+
+panel pins Pins
+  pin | Pin | Alt+e
+  pin_graded_pts | Pin Graded Pts | h
+  pin_characts_pts | Pin Characts. Pts | hidden:Alt+h
+  pin_ends | Pin Ends | F
+  remove_pin | Remove Pin | e
+
+panel cam CAM
+  add_knife_action | Add Knife Action
+  remove_knife_action | Remove Knife Action
+  first_knife_action | First Knife Action
+  change_knife_direction | Change Knife Direction
+  quality_area | Quality Area | q
+
+panel page_f6 Grading
+  @grading_control
+  @grading_changes
+  @grading_rules
+
+panel industrialisation Industrialisation
+  line_seam | Line Seam | U
+  del_line_seam_val | Del. Line Seam Val.
+  industrialisation_piece_seam | Piece Seam | O
+  del_piece_seam_val | Del. Piece Seam Val.
+  fusing_value | Fusing Value
+  del_fusing_val | Del. Fusing Val.
+  industrialisation_axis | Axis
+  add_corner | Add Corner
+  delete_corner | Delete Corner
+  change_corner | Change Corner
+  report_corners | Report Corners
+  perpend_height_constraint | Perpend. Height Constraint
+  exchange_data | Exchange Data
+  swap_piece_s_name | Swap Piece's Name
+  pattern_hook_hole | Pattern Hook Hole
+
+panel lines Lines
+  straight | Straight | 0
+  parallel | Parallel | X
+  slanted | Slanted | Ctrl+F8
+  bezier | Bezier | b
+  semi_circular | Semi Circular | S
+  trace | Trace
+  sym_axis | Sym. Axis | x
+  symmetrize | Symmetrize | Y
+  duplicate | Duplicate | Alt+d
+  sequence_division | Sequence Division | _
+  digit | Digit | Ctrl+R
+  recover_digit | Recover Digit. | Ctrl+D
+
+panel change_lines Line Modification
+  move | Move | D
+  stretch | Stretch | Alt+p ?
+  lengthen | Lengthen | $
+  adjust_2_lines | Adjust 2 Lines
+  len_str_line | Len.Str.Line | -
+  simplify | Simplify | Alt+s
+  line_modification_shrinkage | Shrinkage
+
+panel logos Logos
+  apply_logo | Apply Logo
+  modify_reference_point | Modify Reference Point
+
+panel start Construction
+  deck_page_2 | Points,Lines | F1
+  deck_page_3 | Notches, Orientation,Tools | F2
+  deck_page_4 | Modification | F3
+  deck_page_5 | Industrialisation, Piece | F4
+  deck_page_6 | Derived Piece, Folds, CAM | F5
+  deck_page_7 | Grading | F6
+  deck_page_8 | Evolution Syst., Nest Modif. | F7
+  deck_page_9 | Measure.,Assembly, Variants | F8
+  deck_page_10 | FitNet, Modaris 3D | Alt+F1
+
+panel measurements Measurements
+  spreadsheet | Spreadsheet | Alt+t
+  length | Length | l
+  angle | Angle
+  area | Area
+  perimeter | Perimeter
+  seam_length | Seam Length | Ctrl+L
+
+panel dynamic_measurements Dynamic Measurements
+  length_measure | Length Measure | L
+  create_measurement_chart | Create Measurement Chart
+  charts_manager | Charts Manager | #
+  add_measure | Add Measure
+  nest_transfer | Nest Transfer
+
+panel fitnet FitNet
+  codification | Codification
+  codif_screenshot | Codif. Screenshot
+  alterations | Alterations
+  save_alteration | Save Alteration
+  apply_alteration | Apply Alteration
+
+panel grading_changes Grading Modification
+  free_grading | Free Grading
+  linearize | Linearize
+  reportx | ReportX
+  reporty | ReportY
+  equate | Equate | R
+  cancel_grading | Cancel. Grading
+  grapro | GraPro
+  pro_2pts | Pro 2Pts
+  grarot | GraRot
+  oriented_grading | Oriented Grading
+  xsym | XSym
+  ysym | YSym
+  rot45_deg | Rot45°
+  rot90_deg | Rot90°
+  sequence_report | Sequence Report
+  pantograph | Pantograph
+
+panel page_f3 Modification
+  @change_lines
+  @change_points
+  deletion | Deletion | Del
+  @pins
+
+panel nest_changes Nest Modification
+  size_grouping | Size Grouping
+  basic_size_slide | Basic Size Slide
+  basic_size_modification | Basic size Modification
+  nest_modification_nest_merge | Nest Merge
+  rename_sizes | Rename Sizes
+
+panel bodyclick BodyClick
+  prepare_grading | Prepare Grading
+  run_grading | Run Grading
+  proportional_point | Proportional Point
+
+panel assembly Assembly
+  stack | Stack
+  marry | Marry | m
+  assemble | Assemble | Alt+m
+  select_marriages | Select Marriages
+  marriages_grouping | Marriages Grouping
+  marriages_ungrouping | Marriages Ungrouping
+  move_marriages | Move Marriages | ]
+  pivot | Pivot | [
+  walking_pcs | Walking Pcs.
+  divorce | Divorce | d
+  add_mark | Add Mark
+
+panel nomenclature Nomenclature
+  paste_name | Paste Name
+  leading_point | Leading Point
+  unnamed_point | Unnamed Point
+  field_duplicate | field Duplicate
+  copy_name | Copy Name
+
+panel orientation Orientation
+  x_sym | X Sym
+  y_sym | Y Sym
+  orientation_30_deg | 30°
+  orientation_minus_30_deg | -30°
+  orientation_45_deg | 45°
+  orientation_minus_45_deg | -45°
+  orientation_90_deg | 90°
+  orientation_minus_90_deg | -90°
+  orientation_180_deg | 180°
+  orientation_0_deg | 0°
+  rotation_2pts | Rotation 2pts
+
+panel tools Tools
+  rectangle | Rectangle | T
+  circle | Circle
+  oval | Oval
+  arc_arrow | Arc Arrow
+  arc_radius | Arc Radius
+  tangent_arc | Tangent Arc | Ctrl+B
+  tools_2_circles_tangent | 2 Circles Tangent | {
+
+panel page_f4 Pieces
+  @industrialisation
+  @piece
+
+panel derived_pieces Derived Pieces
+  cut_straight | Cut Straight | @
+  cut_2pts | Cut 2Pts | :
+  cut_plot | Cut Plot | t ~
+  join | Join
+  sym_2pts | Sym 2Pts
+
+panel page_f5 Derived Pieces
+  @derived_pieces
+  @folds
+  @cam
+
+panel folds Folds
+  effective_pleat | Effective Pleat
+  create_pleat | Create Pleat
+  pivoting_dart | Pivoting Dart
+  folds_dart_cap | Dart Cap
+  change_fold_notches | Change Fold Notches
+
+panel change_points Point Modification
+  reshape | Reshape | r
+  section | Section
+  merge | Merge | +
+  attach | Attach | ( Alt+5
+  detach | Detach | ) Alt+6
+  insert_point | Insert Point | Alt+7
+  link | Link | =
+  link_to_a_measure | Link to a Measure | Alt+n
+  constraint_by_measure | Constraint by Measure | n
+  delete_constraint | Delete Constraint
+
+panel points Points
+  slider | Slider
+  developed | Developed | v
+  developed_series | Developed Series
+  linked | Linked | Alt+w
+  intersection | Intersection | I
+  add_point | Add Point | Alt+4
+  relative_point | Relative point | Alt+r
+  ali_2pts | Ali 2Pts | A
+  ali_3pts | Ali 3Pts | Alt+a
+  division | Division
+
+panel grading_rules Grading Rules
+  load_rule | Load Rule
+  save_rule | Save Rule
+
+panel sizes Evolution System
+  add_c_s | Add C.S.
+  del_c_s | Del C.S.
+  add_size_to_prod | Add. Size to Prod.
+  del_size_to_prod | Del. Size to Prod.
+  evolution_system_add_size_to_prod | Add[..] Size to Prod.
+  break | Break
+  imp_evt | Imp. EVT
+  rep_evt | Rep. EVT
+  save_evt_num | Save EVT Num
+  save_evt_alpha | Save EVT Alpha
+  delete_evt | Delete EVT
+  numeric_evt | numeric EVT
+  alpha_evt | alpha EVT
+  pattern_sizes_link | Pattern sizes link
+
+panel page_f7 Evolution System
+  @sizes
+  @nest_changes
+
+panel page_f2 Tools
+  @notches
+  @orientation
+  @tools
+
+panel variants Variants
+  variant | Variant | *
+  create_pce_article | Create Pce Article | K
+  choose_piece | Choose Piece

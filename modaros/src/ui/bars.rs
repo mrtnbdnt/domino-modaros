@@ -12,18 +12,18 @@ use eframe::egui::{self, pos2, vec2, Align2, Color32, FontId, Rect, Sense, Ui};
 type StateButton = (&'static str, &'static str, &'static str, bool);
 const STATE_BUTTONS: [[StateButton; 5]; 2] = [
     [
-        ("Notch Tools", "u", "COM_LIST_CRAN", false),
-        ("No Mark", "", "COM_MRQ_", true),
-        ("Step", "", "COM_DEF_EV_1", true),
-        ("Other Axis", "", "COM_REP_DF", true),
-        ("1- Grading", "", "COM_DEF_COIN_DEFAUT", true),
+        ("Notch Tools", "u", "list_notches", false),
+        ("No Mark", "", "mark", true),
+        ("Step", "", "sizes_grading", true),
+        ("Other Axis", "", "other_axis", true),
+        ("1- Grading", "", "default", true),
     ],
     [
-        ("Curve Points", "P", "COM_AFF_PT_NON_GRADES", false),
-        ("Print", "~c", "COM_CONSERVE_TRACE", false),
-        ("Cut Piece", "~F9", "COM_SELECTION_TOUTFINI", false),
-        ("FPattern", "^P", "COM_AFF_PATRON_PLAN", false),
-        ("User Arrangement", "", "COM_RANGEMENT_MODELE", false),
+        ("Curve Points", "P", "curve_points", false),
+        ("Print", "~c", "print", false),
+        ("Cut Piece", "~F9", "cut_piece", false),
+        ("FPattern", "^P", "fpattern", false),
+        ("User Arrangement", "", "user_arrangement", false),
     ],
 ];
 
@@ -53,14 +53,14 @@ pub fn show(app: &mut App, ui: &mut Ui, z: &Zones) -> Chosen {
         theme::glass(&p, z.active, theme::ACCENT.gamma_multiply(0.75), 8);
         let icon = match app.tool {
             Tool::ZoomBox => "zoom_box",
-            Tool::Reshape => "COM_RESHAPE",
-            Tool::Grade => "COM_GRAD_CL",
-            Tool::Equate(_) => "COM_REPORT_REGLE_XY",
-            Tool::Insert => "COM_INSERT_PT",
-            Tool::Delete => "COM_SUPPRIME",
-            Tool::Notch => "COM_ADDCRAN",
-            Tool::Straight(_) => "COM_DROITE",
-            Tool::Curve => "COM_SEMICIR",
+            Tool::Reshape => "reshape",
+            Tool::Grade => "control",
+            Tool::Equate(_) => "equate",
+            Tool::Insert => "insert_point",
+            Tool::Delete => "deletion",
+            Tool::Notch => "notches_notch",
+            Tool::Straight(_) => "straight",
+            Tool::Curve => "semi_circular",
             _ => "hand",
         };
         glyph::paint(&p, z.active.shrink(6.0), icon);
@@ -75,7 +75,7 @@ pub fn show(app: &mut App, ui: &mut Ui, z: &Zones) -> Chosen {
                     app.help = describe(name, key, id);
                 }
                 if resp.clicked() {
-                    chosen = Some((id.to_string(), "0".into()));
+                    chosen = Some(id.to_string());
                 }
             }
         }

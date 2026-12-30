@@ -170,7 +170,7 @@ def arrow(i, p, c=('#ff5a4d', '#c91818'), w=5.2, head=9.5):
 
 icons = []
 def new(n):
-    i = Icon(f'COM_DECKPAGE{n}'); icons.append(i); return i
+    i = Icon(f'deck_page_{n}'); icons.append(i); return i
 
 # F1 Points, Lines
 i = new(2); i.board('#fbe3cd', '#eabf98')

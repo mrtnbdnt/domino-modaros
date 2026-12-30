@@ -93,7 +93,7 @@ impl eframe::App for Drive {
         let press = |p: Pos2, pressed: bool| Event::PointerButton { pos: p, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE };
         match verb {
             "open" => self.app.open(rest.as_ref()),
-            "run" => self.app.run(rest, "0"),
+            "run" => self.app.run(rest),
             "move" => self.input = vec![vec![Event::PointerMoved(at(rest))]],
             "click" => {
                 let p = at(rest);

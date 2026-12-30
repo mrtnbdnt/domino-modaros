@@ -15,10 +15,10 @@ pub fn show(app: &mut App, ui: &mut Ui, z: &Zones) -> Chosen {
     let r = button(ui, z.tool, "", "s", true, app.tool == Tool::Select);
     glyph::paint(ui.painter(), z.tool.shrink(1.0), "hand");
     if r.hovered() {
-        app.help = describe("Selection", "s", "COM_SELECTION");
+        app.help = describe("Selection", "s", "selection");
     }
     if r.clicked() {
-        chosen = Some(("COM_SELECTION".into(), "0".into()));
+        chosen = Some("selection".into());
     }
     button(ui, z.sheet_mode, "Current Sheet", "", true, false);
 
@@ -41,21 +41,21 @@ pub fn show(app: &mut App, ui: &mut Ui, z: &Zones) -> Chosen {
             theme::glass(ui.painter(), r, page_color(pg).gamma_multiply(if resp.hovered() || page == pg { 1.0 } else { 0.82 }), 3);
             ui.painter().text(r.right_center() - vec2(4.0, 0.0), Align2::RIGHT_CENTER, page_name(pg), FontId::proportional(10.0), INK);
             if resp.clicked() {
-                chosen = Some((format!("page {pg}"), "0".into()));
+                chosen = Some(format!("page {pg}"));
             }
         }
     }
 
-    let zoom = [("COM_ZOOMENLARGER", "zoom_in", ">", "Enlarge"), ("COM_MAGNIFY", "zoom_box", "<Ret>", "Zoom"), ("COM_ZOOMREDUCER", "zoom_out", "<", "Reduce")];
+    let zoom = [("enlarge", "zoom_in", ">", "Enlarge"), ("zoom", "zoom_box", "<Ret>", "Zoom"), ("reduce", "zoom_out", "<", "Reduce")];
     for (r, (id, icon, key, name)) in cells(z.zoom, &[1750., 1807., 1869., 1923.]).into_iter().zip(zoom) {
-        let resp = button(ui, r, "", "", true, id == "COM_MAGNIFY" && app.tool == Tool::ZoomBox);
-        glyph::paint(ui.painter(), r.with_max_x(r.right() - if id == "COM_MAGNIFY" { 22.0 } else { 8.0 }).shrink(1.0), icon);
+        let resp = button(ui, r, "", "", true, id == "zoom" && app.tool == Tool::ZoomBox);
+        glyph::paint(ui.painter(), r.with_max_x(r.right() - if id == "zoom" { 22.0 } else { 8.0 }).shrink(1.0), icon);
         ui.painter().text(r.right_bottom() - vec2(3.0, 2.0), Align2::RIGHT_BOTTOM, key, FontId::proportional(9.0), theme::TEXT);
         if resp.hovered() {
             app.help = describe(name, key, id);
         }
         if resp.clicked() {
-            chosen = Some((id.into(), "0".into()));
+            chosen = Some(id.into());
         }
     }
     chosen
@@ -78,7 +78,7 @@ fn pictures(app: &mut App, ui: &mut Ui) -> Chosen {
                 app.help = format!("{}   ({})", names.join(", "), page_name(page));
             }
             if resp.clicked() {
-                chosen = Some((k.id.clone(), k.arg.clone()));
+                chosen = Some(k.id.clone());
             }
         }
     }
@@ -129,7 +129,7 @@ fn tools(app: &mut App, ui: &mut Ui, page: u8, height: f32) -> Chosen {
                 }
                 paint.text(r.right_bottom() - vec2(3.0, 1.0), Align2::RIGHT_BOTTOM, &k.shown, FontId::proportional(12.0), INK);
                 if resp.clicked() {
-                    chosen = Some((k.id.clone(), k.arg.clone()));
+                    chosen = Some(k.id.clone());
                 }
             }
         }

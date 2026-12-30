@@ -78,7 +78,7 @@ fn entries(app: &mut App, ui: &mut Ui, items: &[Entry]) -> Chosen {
                     app.help = describe(&k.label, &k.shown, &k.id);
                 }
                 if r.clicked() {
-                    chosen = Some((k.id.clone(), k.arg.clone()));
+                    chosen = Some(k.id.clone());
                     ui.close();
                 }
             }

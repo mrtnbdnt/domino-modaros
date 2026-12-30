@@ -125,16 +125,16 @@ pub const HEADING_H: f32 = 19.0;
 /// Number of tools side by side on each row of a panel. `None` means one per row.
 pub fn tool_rows(panel: &str) -> Option<&'static [u8]> {
     Some(match panel {
-        "orient" => &[2, 2, 2, 2, 2, 1],
-        "outils" => &[1, 2, 1, 1, 1, 1],
-        "point_modif" => &[1, 2, 2, 1, 1, 1, 1, 1],
-        "indus" => &[1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1],
-        "definition" => &[2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
-        "piece_d" => &[1, 1, 2, 1],
-        "modif_gradat" => &[1, 1, 2, 1, 1, 2, 1, 1, 2, 2, 1, 1],
-        "sysevol" => &[1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1],
-        "mesure" => &[1, 2, 2, 1],
-        "montage" => &[2, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+        "orientation" => &[2, 2, 2, 2, 2, 1],
+        "tools" => &[1, 2, 1, 1, 1, 1],
+        "change_points" => &[1, 2, 2, 1, 1, 1, 1, 1],
+        "industrialisation" => &[1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1],
+        "piece" => &[2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+        "derived_pieces" => &[1, 1, 2, 1],
+        "grading_changes" => &[1, 1, 2, 1, 1, 2, 1, 1, 2, 2, 1, 1],
+        "sizes" => &[1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1],
+        "measurements" => &[1, 2, 2, 1],
+        "assembly" => &[2, 1, 1, 1, 1, 1, 1, 1, 1, 1],
         _ => return None,
     })
 }

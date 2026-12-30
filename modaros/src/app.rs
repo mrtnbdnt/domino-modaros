@@ -311,19 +311,19 @@ type Act = fn(&mut App);
 /// The work behind each command. `None` for commands that are not ready.
 fn action(id: &str) -> Option<Act> {
     Some(match id {
-        "COM_NOUVEAU_MODELE" => |a| {
+        "new" => |a| {
             if a.may_leave() {
                 a.replace(Pattern::new("New model"), None);
             }
         },
-        "COM_OPEN" => |a| {
+        "open_model" => |a| {
             if a.may_leave() {
                 if let Some(p) = a.ask.open_path() {
                     a.open(&p);
                 }
             }
         },
-        "COM_INSERT_MODELE" => |a| {
+        "insert_model" => |a| {
             let Some(p) = a.ask.open_path() else { return };
             match read(&p) {
                 Ok(p) => {
@@ -334,19 +334,19 @@ fn action(id: &str) -> Option<Act> {
                 Err(e) => a.ask.tell(&e),
             }
         },
-        "COM_DIRECTSAVE" => |a| {
+        "save" => |a| {
             a.save(false);
         },
-        "COM_SAVE" => |a| {
+        "save_as" => |a| {
             a.save(true);
         },
-        "COM_QUIT" => |a| a.quitting = a.may_leave(),
-        "COM_RENAME" => |a| {
+        "quit" => |a| a.quitting = a.may_leave(),
+        "rename" => |a| {
             if let Some(s) = a.current_sheet() {
                 a.rename = Some(Rename { what: Renamed::Sheet(s.id), text: s.name.clone() });
             }
         },
-        "COM_UNDO" => |a| {
+        "undo" => |a| {
             let before = a.ids();
             a.help = match a.history.undo() {
                 Some(l) => format!("Undone: {l}"),
@@ -354,7 +354,7 @@ fn action(id: &str) -> Option<Act> {
             };
             a.show_new(&before);
         },
-        "COM_CREEFEUILLE" => |a| {
+        "new_sheet" => |a| {
             a.change("New Sheet", |p| {
                 p.add_sheet("");
                 let n = p.sheets.len();
@@ -364,17 +364,17 @@ fn action(id: &str) -> Option<Act> {
             });
             a.fit_all();
         },
-        "COM_RESHAPE" => |a| {
+        "reshape" => |a| {
             a.table = None;
             a.tool = Tool::Reshape;
             a.help = "Drag a point to its new place, or click it and type the distance".into();
         },
-        "COM_INSERT_PT" => |a| a.take_up(Tool::Insert, "Click on a line to add a point there"),
-        "COM_SUPPRIME" => |a| a.take_up(Tool::Delete, "Click a point, a notch or a line to delete it"),
-        "COM_SEMICIR" => |a| a.take_up(Tool::Curve, "Click the points of the curve one after the other"),
-        "COM_ADDCRAN" => |a| a.take_up(Tool::Notch, "Click on a line to put a notch there"),
-        "COM_DROITE" => |a| a.take_up(Tool::Straight(None), "Click the first end of the line. Click a point to join the line to it"),
-        "COM_GRAD_CL" => |a| {
+        "insert_point" => |a| a.take_up(Tool::Insert, "Click on a line to add a point there"),
+        "deletion" => |a| a.take_up(Tool::Delete, "Click a point, a notch or a line to delete it"),
+        "semi_circular" => |a| a.take_up(Tool::Curve, "Click the points of the curve one after the other"),
+        "notches_notch" => |a| a.take_up(Tool::Notch, "Click on a line to put a notch there"),
+        "straight" => |a| a.take_up(Tool::Straight(None), "Click the first end of the line. Click a point to join the line to it"),
+        "control" => |a| {
             if a.sizes().is_empty() {
                 a.help = "This sheet has no sizes".into();
             } else {
@@ -382,18 +382,18 @@ fn action(id: &str) -> Option<Act> {
                 a.help = "Click a point to see how it moves in each size".into();
             }
         },
-        "COM_REPORT_REGLE_XY" => |a| {
+        "equate" => |a| {
             a.table = None;
             a.tool = Tool::Equate(None);
             a.help = "Click the point to copy the grading from".into();
         },
-        "COM_PLANCHE" => |a| {
+        "nest" => |a| {
             let none = a.sizes().is_empty();
             a.nest_on = !a.nest_on && !none;
             a.nest_one = None;
             a.help = if none { "This sheet has no sizes" } else if a.nest_on { "All sizes are shown. F9 hides them" } else { "" }.into();
         },
-        "COM_COPIE_FEUIL" => |a| {
+        "copy" => |a| {
             let ids = a.target();
             a.change("Copy", |p| {
                 for id in ids {
@@ -402,7 +402,7 @@ fn action(id: &str) -> Option<Act> {
             });
             a.fit_all();
         },
-        "COM_SUPPRESSION_FEUILLE" => |a| {
+        "delete" => |a| {
             let ids = a.target();
             a.change("Delete", |p| {
                 for id in ids {
@@ -411,28 +411,28 @@ fn action(id: &str) -> Option<Act> {
             });
             a.selected.clear();
         },
-        "COM_SEL_MULTI" => |a| a.tool = Tool::SheetSel,
-        "COM_SELECTION" => |a| a.tool = Tool::Select,
-        "COM_RANGER" => |a| {
+        "sheet_sel" => |a| a.tool = Tool::SheetSel,
+        "selection" => |a| a.tool = Tool::Select,
+        "arrange" => |a| {
             a.tool = Tool::Arrange(None);
             a.help = "Click a sheet to pick it up, then click where it should go".into();
         },
-        "COM_TOUTRANGER" => |a| {
+        "arrange_all" => |a| {
             let area: f64 = a.pattern().sheets.iter().map(|s| (s.bounds().width() + MARGIN) * (s.bounds().height() + MARGIN)).sum();
             let widest = a.pattern().sheets.iter().map(|s| s.bounds().width()).fold(0.0, f64::max);
             let width = (area * (a.desk.width() / a.desk.height().max(1.0)) as f64 * 1.2).sqrt().max(widest);
             a.history.edit("Arrange all", |p| p.arrange(width));
             a.fit_all();
         },
-        "COM_RECENTRE" => |a| {
+        "recentre" => |a| {
             if let Some(b) = a.current_sheet().map(Sheet::placed) {
                 a.view.fit(b, a.desk);
             }
         },
-        "COM_SUIVANTE" => |a| a.step(1),
-        "COM_PRECEDENTE" => |a| a.step(-1),
-        "COM_AJUSTERFEUILLE" => |a| a.help = "Sheets always fit what is drawn on them".into(),
-        "COM_VISU_VAR_PPLAN" => |a| {
+        "next" => |a| a.step(1),
+        "previous" => |a| a.step(-1),
+        "adjust" => |a| a.help = "Sheets always fit what is drawn on them".into(),
+        "selective_visu" => |a| {
             let ids = a.target();
             if !ids.is_empty() {
                 a.only = Some(ids);
@@ -440,43 +440,43 @@ fn action(id: &str) -> Option<Act> {
                 a.fit_all();
             }
         },
-        "COM_VISU_NORMALE" => |a| {
+        "visu_all" => |a| {
             a.only = None;
             a.fit_all();
         },
-        "COM_ECHELLE1" => |a| a.view.scale = TRUE_SIZE,
-        "COM_AFF_PT_NON_GRADES" => |a| a.show.curve_points ^= true,
-        "COM_AFF_CRAN" => |a| a.show.notches ^= true,
-        "COM_AFF_CARTOUCHE" => |a| a.show.titles ^= true,
-        "COM_GRILLE" => |a| a.show.grid ^= true,
-        "COM_ECHELLE" => |a| a.show.ruler ^= true,
-        "COM_RENOMME_PLAN" => |a| {
+        "scale_1" => |a| a.view.scale = TRUE_SIZE,
+        "curve_points" => |a| a.show.curve_points ^= true,
+        "notches" => |a| a.show.notches ^= true,
+        "title_block" => |a| a.show.titles ^= true,
+        "grid" => |a| a.show.grid ^= true,
+        "scale" => |a| a.show.ruler ^= true,
+        "rename_layer" => |a| {
             if let Some(l) = a.pattern().layers.first() {
                 a.rename = Some(Rename { what: Renamed::Layer(l.id), text: l.name.clone() });
             }
         },
-        "COM_AFF_TOUS_PLANS" => |a| a.history.look(|p| p.layers.iter_mut().for_each(|l| l.visible = true)),
-        "COM_AFF_COULEUR_PLANS" => |a| a.show.layer_colors ^= true,
-        "COM_DESSELECTIONNER" => |a| a.selected.clear(),
-        "COM_SELALLFEUILLES" => |a| a.selected = a.shown().iter().map(|s| s.id).collect(),
-        "COM_AUTOSAVE" => |a| a.autosave ^= true,
-        "COM_mm" => |a| a.unit = Unit::Mm,
-        "COM_mm_10" => |a| a.unit = Unit::Mm10,
-        "COM_cm" => |a| a.unit = Unit::Cm,
-        "COM_inch_10" => |a| a.unit = Unit::Inch(10),
-        "COM_inch_16" => |a| a.unit = Unit::Inch(16),
-        "COM_inch_32" => |a| a.unit = Unit::Inch(32),
-        "COM_inch_fract_" => |a| a.unit = Unit::InchFraction,
-        "COM_VISU_MENUS_DETACHES" => |a| a.torn_shown ^= true,
-        "COM_FLIPICO" => |a| a.names_not_icons ^= true,
-        "COM_Help_desactive" => |a| a.bars.help ^= true,
-        "COM_State_desactive" => |a| a.bars.state ^= true,
-        "COM_Help_on_top" => |a| a.bars.help_on_top ^= true,
-        "COM_State_on_top" => |a| a.bars.state_on_top ^= true,
-        "COM_INFO_COPYRIGHT" => |a| a.about = true,
-        "COM_ZOOMENLARGER" => |a| a.view.zoom_at(a.desk, a.desk.center(), 2.0),
-        "COM_ZOOMREDUCER" => |a| a.view.zoom_at(a.desk, a.desk.center(), 0.5),
-        "COM_MAGNIFY" => |a| {
+        "view_all_layers" => |a| a.history.look(|p| p.layers.iter_mut().for_each(|l| l.visible = true)),
+        "display_layers_colors" => |a| a.show.layer_colors ^= true,
+        "de_select" => |a| a.selected.clear(),
+        "select_all_sheets" => |a| a.selected = a.shown().iter().map(|s| s.id).collect(),
+        "automatic_save" => |a| a.autosave ^= true,
+        "unit_mm" => |a| a.unit = Unit::Mm,
+        "unit_1_10_mm" => |a| a.unit = Unit::Mm10,
+        "unit_cm" => |a| a.unit = Unit::Cm,
+        "unit_1_10_inch" => |a| a.unit = Unit::Inch(10),
+        "unit_1_16_inch" => |a| a.unit = Unit::Inch(16),
+        "unit_1_32_inch" => |a| a.unit = Unit::Inch(32),
+        "unit_inch_fraction" => |a| a.unit = Unit::InchFraction,
+        "show_hide_detached_menus" => |a| a.torn_shown ^= true,
+        "icon_text" => |a| a.names_not_icons ^= true,
+        "hide_help_bar" => |a| a.bars.help ^= true,
+        "hide_status_bar" => |a| a.bars.state ^= true,
+        "help_bar_on_top_of_window" => |a| a.bars.help_on_top ^= true,
+        "status_bar_on_top_of_window" => |a| a.bars.state_on_top ^= true,
+        "version" => |a| a.about = true,
+        "enlarge" => |a| a.view.zoom_at(a.desk, a.desk.center(), 2.0),
+        "reduce" => |a| a.view.zoom_at(a.desk, a.desk.center(), 0.5),
+        "zoom" => |a| {
             a.tool = Tool::ZoomBox;
             a.help = "Hold the button down and drag a box around the area to enlarge".into();
         },
@@ -618,37 +618,37 @@ impl App {
     /// Whether a command that switches something is on. `None` for the others.
     pub fn is_on(&self, id: &str) -> Option<bool> {
         Some(match id {
-            "COM_AFF_PT_NON_GRADES" => self.show.curve_points,
-            "COM_AFF_CRAN" => self.show.notches,
-            "COM_AFF_CARTOUCHE" => self.show.titles,
-            "COM_GRILLE" => self.show.grid,
-            "COM_PLANCHE" => self.nest_on,
-            "COM_ECHELLE" => self.show.ruler,
-            "COM_AFF_COULEUR_PLANS" => self.show.layer_colors,
-            "COM_AUTOSAVE" => self.autosave,
-            "COM_VISU_MENUS_DETACHES" => self.torn_shown,
-            "COM_FLIPICO" => self.names_not_icons,
-            "COM_Help_desactive" => !self.bars.help,
-            "COM_State_desactive" => !self.bars.state,
-            "COM_Help_on_top" => self.bars.help_on_top,
-            "COM_State_on_top" => self.bars.state_on_top,
-            "COM_mm" => self.unit == Unit::Mm,
-            "COM_mm_10" => self.unit == Unit::Mm10,
-            "COM_cm" => self.unit == Unit::Cm,
-            "COM_inch_10" => self.unit == Unit::Inch(10),
-            "COM_inch_16" => self.unit == Unit::Inch(16),
-            "COM_inch_32" => self.unit == Unit::Inch(32),
-            "COM_inch_fract_" => self.unit == Unit::InchFraction,
+            "curve_points" => self.show.curve_points,
+            "notches" => self.show.notches,
+            "title_block" => self.show.titles,
+            "grid" => self.show.grid,
+            "nest" => self.nest_on,
+            "scale" => self.show.ruler,
+            "display_layers_colors" => self.show.layer_colors,
+            "automatic_save" => self.autosave,
+            "show_hide_detached_menus" => self.torn_shown,
+            "icon_text" => self.names_not_icons,
+            "hide_help_bar" => !self.bars.help,
+            "hide_status_bar" => !self.bars.state,
+            "help_bar_on_top_of_window" => self.bars.help_on_top,
+            "status_bar_on_top_of_window" => self.bars.state_on_top,
+            "unit_mm" => self.unit == Unit::Mm,
+            "unit_1_10_mm" => self.unit == Unit::Mm10,
+            "unit_cm" => self.unit == Unit::Cm,
+            "unit_1_10_inch" => self.unit == Unit::Inch(10),
+            "unit_1_16_inch" => self.unit == Unit::Inch(16),
+            "unit_1_32_inch" => self.unit == Unit::Inch(32),
+            "unit_inch_fraction" => self.unit == Unit::InchFraction,
             _ => return None,
         })
     }
 
-    pub fn run(&mut self, id: &str, _arg: &str) {
+    pub fn run(&mut self, id: &str) {
         if let Some(n) = id.strip_prefix("page ").and_then(|n| n.parse().ok()) {
             self.page = n;
             return;
         }
-        if let Some(n) = id.strip_prefix("COM_DECKPAGE").and_then(|n| n.parse::<u8>().ok()) {
+        if let Some(n) = id.strip_prefix("deck_page_").and_then(|n| n.parse::<u8>().ok()) {
             self.page = n - 1;
             return;
         }
@@ -1244,8 +1244,8 @@ fn is_symbol(s: &str) -> Option<char> {
 
 /// The command for a key press. While a name is being typed only function keys and most Ctrl
 /// combinations count.
-pub fn shortcut_hit(c: &Catalog, page: u8, events: &[Event], typing: bool) -> Option<(String, String)> {
-    let own = |id: &str| Some((id.to_string(), "0".to_string()));
+pub fn shortcut_hit(c: &Catalog, page: u8, events: &[Event], typing: bool) -> Option<String> {
+    let own = |id: &str| Some(id.to_string());
     for e in events {
         let s = match e {
             Event::Key { key, pressed: true, modifiers: m, .. } => Shortcut { key: *key, ctrl: m.ctrl || m.command, alt: m.alt, shift: m.shift },
@@ -1255,13 +1255,13 @@ pub fn shortcut_hit(c: &Catalog, page: u8, events: &[Event], typing: bool) -> Op
             Event::Paste(_) if !typing => ctrl(Key::V),
             Event::Text(t) if !typing => {
                 match t.as_str() {
-                    ">" => return own("COM_ZOOMENLARGER"),
-                    "<" => return own("COM_ZOOMREDUCER"),
+                    ">" => return own("enlarge"),
+                    "<" => return own("reduce"),
                     _ => {}
                 }
                 if let Some(ch) = is_symbol(t) {
                     if let Some(k) = in_order(c, page).into_iter().find(|k| is_symbol(&k.shown) == Some(ch)) {
-                        return Some((k.id, k.arg));
+                        return Some(k.id);
                     }
                 }
                 continue;
@@ -1283,17 +1283,17 @@ pub fn shortcut_hit(c: &Catalog, page: u8, events: &[Event], typing: bool) -> Op
             continue; // comes as text as well
         }
         if s == plain(Key::Enter) {
-            return own("COM_MAGNIFY");
+            return own("zoom");
         }
         let same = |k: &Shortcut| k.key == s.key && k.ctrl == s.ctrl && k.alt == s.alt && (k.shift == s.shift || s.ctrl || s.alt);
         if let Some(k) = in_order(c, page).into_iter().find(|k| k.keys.iter().any(same)) {
-            return Some((k.id, k.arg));
+            return Some(k.id);
         }
         if s == ctrl(Key::Y) {
             return own("redo");
         }
         if s == plain(Key::S) {
-            return own("COM_SELECTION");
+            return own("selection");
         }
     }
     None
@@ -1313,7 +1313,7 @@ pub fn shared_shortcuts(c: &Catalog) -> Vec<(String, Vec<String>)> {
     for k in c.commands() {
         for s in &k.keys {
             let l = by.entry(*s).or_default();
-            let name = format!("{} {}", k.id, k.arg);
+            let name = k.id.clone();
             if !l.contains(&name) {
                 l.push(name);
             }

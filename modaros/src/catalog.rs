@@ -1,7 +1,6 @@
-//! The table of every menu entry and tool, in Modaris's order. The interface is drawn from it.
+//! The table of every menu entry and tool, read from `assets/menus.txt`. The interface is drawn from it.
 
 use eframe::egui::Key;
-use serde_json::Value;
 use std::collections::BTreeMap;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -18,10 +17,9 @@ pub enum Entry {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Command {
     pub id: String,
-    pub arg: String,
     pub label: String,
     pub keys: Vec<Shortcut>,
-    /// The shortcut as Modaris writes it next to the tool: `^N`, `~w`, `<Del>`.
+    /// The shortcut as written next to the tool: `^N`, `~w`, `<Del>`.
     pub shown: String,
 }
 
@@ -54,56 +52,31 @@ pub struct Catalog {
 }
 
 /// Panels behind each page button: F1 to F8, then ~F1.
-const PAGES: [&str; 9] = ["construct", "tools", "modif_titre", "piece", "piece_d_titre", "gradat_titre", "sysevol_titre", "ctrl", "body_mi"];
-
-/// Names for the unit entries, which the source table leaves empty.
-const UNITS: [(&str, &str); 21] = [
-    ("COM_inch_fract_", "inch fraction"),
-    ("COM_mm", "mm"),
-    ("COM_mm_10", "1/10 mm"),
-    ("COM_cm", "cm"),
-    ("COM_inch_16", "1/16 inch"),
-    ("COM_inch_32", "1/32 inch"),
-    ("COM_inch_10", "1/10 inch"),
-    ("COM_degre_decimal", "decimal degree"),
-    ("COM_grade", "grade"),
-    ("COM_degre", "degree"),
-    ("COM_inch2_fract_", "inch² fraction"),
-    ("COM_mm2", "mm²"),
-    ("COM_mm2_10", "1/10 mm²"),
-    ("COM_cm2", "cm²"),
-    ("COM_dm2", "dm²"),
-    ("COM_inch2_16", "1/16 inch²"),
-    ("COM_inch2_32", "1/32 inch²"),
-    ("COM_inch2_10", "1/10 inch²"),
-    ("COM_echelle_fract", "fraction"),
-    ("COM_echelle_reelle", "real"),
-    ("COM_echelle_pourcent", "percent"),
-];
+const PAGES: [&str; 9] = ["page_f1", "page_f2", "page_f3", "page_f4", "page_f5", "page_f6", "page_f7", "page_f8", "page_alt_f1"];
 
 /// Commands that work today. Everything else is greyed out.
 const READY: &[&str] = &[
     // File, Edit
-    "COM_NOUVEAU_MODELE", "COM_OPEN", "COM_INSERT_MODELE", "COM_DIRECTSAVE", "COM_SAVE", "COM_QUIT", "COM_RENAME", "COM_UNDO",
+    "new", "open_model", "insert_model", "save", "save_as", "quit", "rename", "undo",
     // Sheet
-    "COM_CREEFEUILLE", "COM_COPIE_FEUIL", "COM_SUPPRESSION_FEUILLE", "COM_SEL_MULTI", "COM_RANGER", "COM_TOUTRANGER", "COM_RECENTRE",
-    "COM_SUIVANTE", "COM_PRECEDENTE", "COM_AJUSTERFEUILLE", "COM_VISU_VAR_PPLAN", "COM_VISU_NORMALE",
+    "new_sheet", "copy", "delete", "sheet_sel", "arrange", "arrange_all", "recentre",
+    "next", "previous", "adjust", "selective_visu", "visu_all",
     // Display
-    "COM_ECHELLE1", "COM_AFF_PT_NON_GRADES", "COM_AFF_CRAN", "COM_AFF_CARTOUCHE", "COM_GRILLE", "COM_ECHELLE",
+    "scale_1", "curve_points", "notches", "title_block", "grid", "scale",
     // Layers, Selection
-    "COM_RENOMME_PLAN", "COM_AFF_TOUS_PLANS", "COM_AFF_COULEUR_PLANS", "COM_DESSELECTIONNER", "COM_SELALLFEUILLES", "COM_SELECTION",
+    "rename_layer", "view_all_layers", "display_layers_colors", "de_select", "select_all_sheets", "selection",
     // Parameters
-    "COM_AUTOSAVE", "COM_mm", "COM_mm_10", "COM_cm", "COM_inch_10", "COM_inch_16", "COM_inch_32", "COM_inch_fract_",
+    "automatic_save", "unit_mm", "unit_1_10_mm", "unit_cm", "unit_1_10_inch", "unit_1_16_inch", "unit_1_32_inch", "unit_inch_fraction",
     // Config., Help
-    "COM_VISU_MENUS_DETACHES", "COM_FLIPICO", "COM_Help_desactive", "COM_State_desactive", "COM_Help_on_top", "COM_State_on_top", "COM_INFO_COPYRIGHT",
+    "show_hide_detached_menus", "icon_text", "hide_help_bar", "hide_status_bar", "help_bar_on_top_of_window", "status_bar_on_top_of_window", "version",
     // F1, F2
-    "COM_DROITE", "COM_SEMICIR", "COM_ADDCRAN",
+    "straight", "semi_circular", "notches_notch",
     // F3
-    "COM_RESHAPE", "COM_INSERT_PT", "COM_SUPPRIME",
+    "reshape", "insert_point", "deletion",
     // F6
-    "COM_GRAD_CL", "COM_PLANCHE", "COM_REPORT_REGLE_XY",
+    "control", "nest", "equate",
     // Buttons under the tool column
-    "COM_ZOOMENLARGER", "COM_ZOOMREDUCER", "COM_MAGNIFY",
+    "enlarge", "reduce", "zoom",
 ];
 
 pub fn is_ready(id: &str) -> bool {
@@ -112,14 +85,28 @@ pub fn is_ready(id: &str) -> bool {
 
 impl Catalog {
     pub fn load() -> Catalog {
-        let v: Value = serde_json::from_str(include_str!("../assets/catalog.json")).expect("built-in catalogue");
-        let label = |v: &Value| v["label"].as_str().unwrap_or("").to_string();
-        let menus = |v: &Value| v.as_array().into_iter().flatten().map(|m| Menu { label: label(m), items: entries(&m["items"]) }).collect();
-        Catalog {
-            menus: menus(&v["menus"]),
-            guided: menus(&v["guided"]),
-            panels: v["panels"].as_object().into_iter().flatten().map(|(k, p)| (k.clone(), Panel { name: k.clone(), label: label(p), items: entries(&p["items"]) })).collect(),
+        Catalog::read(include_str!("../assets/menus.txt")).expect("built-in menus")
+    }
+
+    /// Reads the table. Its format is described at its top.
+    pub fn read(text: &str) -> Result<Catalog, String> {
+        let mut c = Catalog { menus: Vec::new(), guided: Vec::new(), panels: BTreeMap::new() };
+        let lines: Box<dyn Iterator<Item = &str>> = Box::new(text.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with("# ") && *l != "#"));
+        let mut lines = lines.peekable();
+        while let Some(l) = lines.next() {
+            let (kind, rest) = l.split_once(' ').ok_or_else(|| format!("not a heading: {l}"))?;
+            let items = entries(&mut lines, false)?;
+            match kind {
+                "menu" => c.menus.push(Menu { label: rest.into(), items }),
+                "guided" => c.guided.push(Menu { label: rest.into(), items }),
+                "panel" => {
+                    let (name, label) = rest.split_once(' ').unwrap_or((rest, ""));
+                    c.panels.insert(name.into(), Panel { name: name.into(), label: label.into(), items });
+                }
+                _ => return Err(format!("not a heading: {l}")),
+            }
         }
+        Ok(c)
     }
 
     /// Every command, menus first, then guided functions, then tools.
@@ -147,7 +134,7 @@ impl Catalog {
     /// between groups comes back as a group without a name.
     pub fn page(&self, n: u8) -> Vec<Panel> {
         if n == 0 {
-            return self.panels.get("main_deck").cloned().into_iter().collect();
+            return self.panels.get("start").cloned().into_iter().collect();
         }
         let Some(p) = PAGES.get((n as usize).wrapping_sub(1)).and_then(|k| self.panels.get(*k)) else { return Vec::new() };
         // Tools on their own come first, whatever their place in the table.
@@ -163,92 +150,73 @@ impl Catalog {
     }
 }
 
-fn entries(v: &Value) -> Vec<Entry> {
-    v.as_array().into_iter().flatten().filter_map(entry).collect()
+type Lines<'a> = std::iter::Peekable<Box<dyn Iterator<Item = &'a str> + 'a>>;
+
+fn is_heading(l: &str) -> bool {
+    ["menu ", "guided ", "panel "].iter().any(|h| l.starts_with(h)) && !l.contains(" | ")
 }
 
-fn entry(v: &Value) -> Option<Entry> {
-    let s = |k: &str| v[k].as_str().unwrap_or("").to_string();
-    if v["sep"].as_bool() == Some(true) {
-        return Some(Entry::Separator);
+/// Reads up to the next heading, or up to `<` inside a submenu.
+fn entries(lines: &mut Lines, inside: bool) -> Result<Vec<Entry>, String> {
+    let mut out = Vec::new();
+    while let Some(l) = lines.next_if(|l| !is_heading(l)) {
+        out.push(if l == "<" {
+            return if inside { Ok(out) } else { Err("a submenu ends that did not start".into()) };
+        } else if l == "---" {
+            Entry::Separator
+        } else if let Some(t) = l.strip_prefix("= ") {
+            Entry::Title(t.into())
+        } else if let Some(p) = l.strip_prefix('@') {
+            Entry::Panel(p.into())
+        } else if let Some(t) = l.strip_prefix("> ") {
+            Entry::Submenu { label: t.into(), items: entries(lines, true)? }
+        } else {
+            let mut f = l.splitn(3, " | ");
+            let (Some(id), Some(label)) = (f.next(), f.next()) else { return Err(format!("not an entry: {l}")) };
+            let keys = f.next().unwrap_or("");
+            Entry::Command(Command { id: id.into(), label: label.into(), keys: parse_keys(keys), shown: shown(keys) })
+        });
     }
-    if v["panel"].is_string() {
-        return Some(Entry::Panel(s("panel")));
-    }
-    if s("ref").starts_with("MenuTitre") {
-        return Some(Entry::Title(if s("label").is_empty() { "Conversion".into() } else { s("label") }));
-    }
-    if v["items"].is_array() {
-        return Some(Entry::Submenu { label: s("label"), items: entries(&v["items"]) });
-    }
-    if !v["id"].is_string() {
-        return None; // two unnamed spare entries in Layers > Organize
-    }
-    let id = s("id");
-    let mut label = s("label");
-    if label.is_empty() {
-        label = UNITS.iter().find(|u| u.0 == id).map(|u| u.1.to_string()).unwrap_or_default();
-    }
-    Some(Entry::Command(Command { arg: s("arg"), label, keys: parse_keys(&s("key")), shown: shown(&s("key")), id }))
+    if inside { Err("a submenu does not end".into()) } else { Ok(out) }
 }
 
-/// Reads `^N`, `Alt-c`, `P` or a list such as `:^Z:25:`. Two-digit numbers and `SHIFT_nn` are keys of
-/// the digitizer's keypad and are left out.
+/// Reads keys such as `Ctrl+N`, `Alt+c`, `P` (with Shift) or `+`, with spaces between them.
 pub fn parse_keys(raw: &str) -> Vec<Shortcut> {
-    let mut out: Vec<Shortcut> = Vec::new();
-    let parts: Vec<&str> = if raw.len() > 2 && raw.starts_with(':') { raw.split(':').collect() } else { vec![raw] };
-    for p in parts {
-        if let Some(s) = one_key(p) {
-            if !out.contains(&s) {
-                out.push(s);
-            }
+    let mut out = Vec::new();
+    for s in raw.split(' ').filter_map(one_key) {
+        if !out.contains(&s) {
+            out.push(s);
         }
     }
     out
 }
 
+/// How the first key is written on a button.
 fn shown(raw: &str) -> String {
-    let list = raw.len() > 2 && raw.starts_with(':');
-    let k = if list { raw.split(':').find(|p| !p.is_empty()).unwrap_or(":") } else { raw };
-    // Modaris does not show the one key written with a small "alt-".
-    if k.starts_with("SHIFT_") || k.starts_with("alt-") || (k.len() > 1 && k.chars().all(|c| c.is_ascii_digit())) {
+    let k = raw.split(' ').next().unwrap_or("");
+    if k.starts_with("hidden:") {
         return String::new();
     }
-    match k {
-        "del" => "<Del>".into(),
-        _ if k.len() == 2 && k.starts_with('^') => k.to_uppercase(),
-        _ => k.replace("Alt-", "~").replace("Ctrl-", "^-"),
+    match (k, k.strip_prefix("Ctrl+"), k.strip_prefix("Alt+")) {
+        ("Del", ..) => "<Del>".into(),
+        ("PageDown", ..) => "Next".into(),
+        ("PageUp", ..) => "Prior".into(),
+        (_, Some(c), _) if c.len() == 1 && c.chars().all(|c| c.is_ascii_alphabetic()) => format!("^{c}"),
+        (_, Some(c), _) => format!("^-{c}"),
+        (_, _, Some(c)) => format!("~{c}"),
+        _ => k.into(),
     }
 }
 
-fn one_key(p: &str) -> Option<Shortcut> {
-    let (mut ctrl, mut alt) = (false, false);
-    let mut k = p;
-    if k.len() > 1 {
-        if let Some(r) = k.strip_prefix('^').or_else(|| k.strip_prefix("Ctrl-")) {
-            (ctrl, k) = (true, r);
-        } else if let Some(r) = k.strip_prefix("Alt-").or_else(|| k.strip_prefix("alt-")) {
-            (alt, k) = (true, r);
-        }
-    }
-    let k = k.strip_prefix("KP_").unwrap_or(k);
-    let mut chars = k.chars();
-    if let (Some(c), None) = (chars.next(), chars.next()) {
-        // Ctrl and Alt combinations are written with either case and never need Shift.
-        let shift = c.is_ascii_uppercase() && !ctrl && !alt;
-        return Some(Shortcut { key: Key::from_name(&c.to_uppercase().to_string())?, ctrl, alt, shift });
-    }
-    if k.chars().all(|c| c.is_ascii_digit()) || k.starts_with("SHIFT_") {
-        return None;
-    }
-    let key = match k {
-        "Next" => Key::PageDown,
-        "Prior" => Key::PageUp,
-        "del" => Key::Delete,
-        "space" => Key::Space,
-        _ => Key::from_name(k)?,
-    };
-    Some(Shortcut { key, ctrl, alt, shift: false })
+fn one_key(k: &str) -> Option<Shortcut> {
+    let k = k.strip_prefix("hidden:").unwrap_or(k);
+    let (ctrl, alt) = (k.starts_with("Ctrl+"), k.starts_with("Alt+"));
+    let k = if ctrl { &k[5..] } else if alt { &k[4..] } else { k };
+    // A capital letter needs Shift; with Ctrl and Alt either case will do.
+    let shift = !ctrl && !alt && k.len() == 1 && k.starts_with(|c: char| c.is_ascii_uppercase());
+    let name = if k.len() == 1 { k.to_uppercase() } else { k.into() };
+    let key = if k == "Del" { Key::Delete } else { Key::from_name(&name)? };
+    Some(Shortcut { key, ctrl, alt, shift })
 }
 
 /// The status table in `docs/parity.md`. Status values already in `old` are kept.
@@ -266,7 +234,7 @@ pub fn parity_table(c: &Catalog, old: &str) -> String {
             for (i, e) in items.iter().enumerate() {
                 match e {
                     Entry::Command(k) => {
-                        let head = [place.to_string(), (i + 1).to_string(), k.label.replace('|', "/"), format!("{} {}", k.id, k.arg)];
+                        let head = [place.to_string(), (i + 1).to_string(), k.label.replace('|', "/"), k.id.clone()];
                         let status = known.get(&head.join("|")).cloned().filter(|s| s != "not started").unwrap_or_else(|| if is_ready(&k.id) { "done" } else { "not started" }.into());
                         out.push_str(&format!("| {} | {} | {phase} | {status} |\n", head.join(" | "), if k.shown.is_empty() { "-".into() } else { k.shown.replace('|', "/") }));
                     }
