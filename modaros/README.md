@@ -18,7 +18,7 @@ together with Domino-Marker Making.
 - **Deletion** (`F3`, then `Del`): click a point, a notch or a line to delete it. Modaros says so when something
   else still needs it.
 - **Straight** (`F1`, then `0`): click the two ends of a line. Click a point to join the line to it.
-- **Curve** (`F1`, then `b`): click the points, then double-click or press Enter to finish. Esc drops the curve.
+- **Curve** (`F1`, then `Shift+S`): click the points, then double-click or press Enter to finish. Esc drops the curve.
 - **Notch** (`F2`, then `c`): click on a line. The notch points into the piece.
 - **Nest** (`F9`): all sizes on top of each other, or one of them.
 - **Control** (`Ctrl+G`), then click a point: a table of how far it moves in each size. Type new numbers and press
@@ -30,5 +30,7 @@ together with Domino-Marker Making.
 The other line, piece, grading and measuring tools are in their places but answer "not ready
 yet". Saving as `.MDL` is built but switched off until files changed by Modaros have been tested in
 Modaris, so keep Modaris for finished work. The `.MDL` you open is never changed.
+
+Newer versions of Modaris (seen with V8R1) save `.MDL` files in a protected form that Modaros and Domino do not open.
 
 After opening a model, Modaros lists anything in it that is not shown.

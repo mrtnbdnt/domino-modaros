@@ -39,11 +39,19 @@ fn a_new_point_leaves_the_others_where_they_are_and_can_be_deleted_again() {
         assert_eq!(store(&q).forward_links(), 0);
     }
     let curve = store(&q).of_kind("Sc")[0];
-    assert_eq!((store(&q).ints(curve, "ev"), store(&q).ints(curve, "car")), (vec![0, 1, 2, 3, 4], vec![1, 0, 0, 0, 1]));
+    assert_eq!((store(&q).ints(curve, "ev"), store(&q).ints(curve, "car")), (vec![0, 1, 2, 3, 4, 5, 6], vec![1, 0, 0, 0, 0, 0, 1]));
     let mut q = p.clone();
     let k = q.insert_point(s, Pt::new(100., 20.), NEAR).unwrap();
     assert_eq!(q.delete_at(s, q.position(k).unwrap(), NEAR), Ok("Point"));
     assert_eq!(store(&q).bytes(), before);
+    // A point on a curve brings a second one, because curves take their points three at a time. Both go again.
+    let mut q = p.clone();
+    let k = q.insert_point(s, Pt::new(30., -8.), NEAR).unwrap();
+    let curve = store(&q).of_kind("Sc")[0];
+    assert_eq!(store(&q).ints(curve, "Lieu").len(), 5);
+    assert_eq!(q.delete_at(s, q.position(k).unwrap(), 0.5), Ok("Point"));
+    assert_eq!((store(&q).ints(curve - 2, "Lieu"), store(&q).bytes().len()), (vec![5, 6, 7], before.len()));
+    assert!(notches(&q)[0].0.dist(old[0].0) < 0.05 && free_points(&q)[0].dist(free[0]) < 0.05);
 }
 
 #[test]

@@ -97,7 +97,7 @@ const READY: &[&str] = &[
     // Config., Help
     "COM_VISU_MENUS_DETACHES", "COM_FLIPICO", "COM_Help_desactive", "COM_State_desactive", "COM_Help_on_top", "COM_State_on_top", "COM_INFO_COPYRIGHT",
     // F1, F2
-    "COM_DROITE", "COM_BEZIER", "COM_ADDCRAN",
+    "COM_DROITE", "COM_SEMICIR", "COM_ADDCRAN",
     // F3
     "COM_RESHAPE", "COM_INSERT_PT", "COM_SUPPRIME",
     // F6

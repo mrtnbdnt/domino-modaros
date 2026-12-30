@@ -193,7 +193,7 @@ fn draw_a_curve_with_clicks() {
     let n = count(&a);
     let (p, on) = desk(&a, 30., 20.);
     let at = [(0., 0.), (15., 10.), (35., 10.)].map(|(x, y)| p + Pt::new(x, y));
-    a.run("COM_BEZIER", "0");
+    a.run("COM_SEMICIR", "0");
     a.click(at[0], on);
     a.click(at[0], on);
     assert_eq!((a.curve.len(), a.help.as_str()), (1, "Click at least two points"));

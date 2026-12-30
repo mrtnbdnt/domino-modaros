@@ -15,7 +15,7 @@
 //! - `Mrg` = one side of a piece outline, on curve `f` (seam) or `d` (cut).
 
 use crate::geom::Pt;
-use crate::mdl::{catmull_rom, interp, Model, Obj};
+use crate::mdl::{arcs, interp, Model, Obj};
 use crate::model::{LinePt, Shape};
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -327,10 +327,10 @@ impl<'a> Resolver<'a> {
     }
 
     /// Whether point `i` of a curve has a place of its own in every size. The others keep their
-    /// place between the anchors on either side.
+    /// place between the anchors on either side. That goes for corners too, as Modaris shows.
     fn is_anchor(&self, curve: &Obj, i: usize) -> bool {
         let l = curve.ints("Lieu");
-        if i == 0 || i + 1 >= l.len() || curve.ints("car").get(i).copied().unwrap_or(1) == 1 {
+        if i == 0 || i + 1 >= l.len() {
             return true;
         }
         self.m.obj(l[i]).is_none_or(|p| p.float("x").is_none() || p.int("Vect") > 0 || !p.ints("Loi").is_empty())
@@ -629,15 +629,15 @@ impl<'a> Resolver<'a> {
     }
 }
 
-/// Dense path through points, and where in it each point lies: straight between corners, a smooth
-/// curve through the others.
+/// Dense path through points, and where in it each point lies: straight between corners,
+/// arcs through the others.
 pub fn smooth(p: &[LinePt]) -> (Vec<Pt>, Vec<usize>) {
     let (mut out, mut knots) = (Vec::new(), Vec::new());
     let mut s = 0;
     for e in 1..p.len() {
         if p[e].corner || e + 1 == p.len() {
             let sect: Vec<Pt> = p[s..=e].iter().map(|q| q.at).collect();
-            let c = catmull_rom(&sect);
+            let c = arcs(&sect);
             // Each section starts exactly on its point.
             let mut from = 0;
             for q in &sect[..sect.len() - 1] {

@@ -100,7 +100,7 @@ fn every_ready_command_does_something() {
 fn not_ready_command_changes_nothing() {
     let (mut a, _, _) = app("nr");
     let before = a.pattern().clone();
-    a.run("COM_SEMICIR", "0");
+    a.run("COM_BEZIER", "0");
     assert_eq!(*a.pattern(), before);
     assert_eq!(a.help, "not ready yet");
 }
@@ -399,7 +399,7 @@ fn a_model_is_saved_as_a_new_mdl() {
     std::fs::write(&original, graded().0.b).unwrap();
     a.open(&original);
     a.notes.clear();
-    a.run("COM_BEZIER", "0");
+    a.run("COM_SEMICIR", "0");
     let s = &a.pattern().sheets[0];
     let (on, at) = (Some(s.id), [(20., 20.), (40., 30.), (60., 20.)].map(|(x, y)| s.to_desk(Pt::new(x, y))));
     at.iter().for_each(|&q| a.click(q, on));

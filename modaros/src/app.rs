@@ -371,7 +371,7 @@ fn action(id: &str) -> Option<Act> {
         },
         "COM_INSERT_PT" => |a| a.take_up(Tool::Insert, "Click on a line to add a point there"),
         "COM_SUPPRIME" => |a| a.take_up(Tool::Delete, "Click a point, a notch or a line to delete it"),
-        "COM_BEZIER" => |a| a.take_up(Tool::Curve, "Click the points of the curve one after the other"),
+        "COM_SEMICIR" => |a| a.take_up(Tool::Curve, "Click the points of the curve one after the other"),
         "COM_ADDCRAN" => |a| a.take_up(Tool::Notch, "Click on a line to put a notch there"),
         "COM_DROITE" => |a| a.take_up(Tool::Straight(None), "Click the first end of the line. Click a point to join the line to it"),
         "COM_GRAD_CL" => |a| {
@@ -1050,7 +1050,11 @@ impl App {
                     return;
                 }
                 self.curve.push(self.pattern().spot(sheet, here, reach));
-                self.help = "Click the next point. Double-click the last one, or press Enter, to finish. Esc drops the curve".into();
+                self.help = if self.curve.len() > 3 && self.curve.len() % 2 == 0 {
+                    "Click the next point. With an even number of points the last part is straight".into()
+                } else {
+                    "Click the next point. Double-click the last one, or press Enter, to finish. Esc drops the curve".into()
+                };
             }
             _ => {}
         }

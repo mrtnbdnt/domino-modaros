@@ -147,7 +147,7 @@ markers contain overlaps that small.
 unchanged, and compares every placement; add `nest OUT.PLX` to place everything as F9 does and save.
 `cargo run --example mdl_check -- MODEL.MDL` lists a model's pieces.
 
-Model shapes match Diamino's own outlines within 0.6 mm (Lectra's PANTALON sample, two sizes):
+Model shapes match Diamino's own outlines within 0.4 mm (Lectra's PANTALON sample, two sizes):
 Diamino draws Modaris curves itself, and Domino rebuilds them from the same points.
 
 **Other systems (Gerber, Optitex, …):** File → Export → *Marker for Gerber / Optitex (AAMA DXF)*.

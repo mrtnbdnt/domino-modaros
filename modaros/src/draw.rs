@@ -106,6 +106,41 @@ fn renumber(s: &mut Store, sc: i64, new: impl Fn(f64) -> f64) -> Result<(), Stri
     Ok(())
 }
 
+/// The corners around place `i` of a line: the last one before it and the first one after `after`.
+fn section_around(def: &[LinePt], i: usize, after: usize) -> (usize, usize) {
+    let s = (0..=i).rev().find(|&k| def[k].corner).unwrap_or(0);
+    let e = (after..def.len()).find(|&k| def[k].corner).unwrap_or(def.len() - 1);
+    (s, e)
+}
+
+/// Curves take their points three at a time, so a new point on an arc needs a second one, or the rest of
+/// the curve would change. Returns the part of the line, next to part `i`, that gets it in its middle.
+fn second_part(def: &[LinePt], i: usize) -> Option<usize> {
+    let (s, e) = section_around(def, i, i + 1);
+    let first = s + (i - s) / 2 * 2;
+    (first + 2 <= e).then_some(if i == first { i + 1 } else { i - 1 })
+}
+
+/// Which point to delete together with point `i`, for the same reason: the one that changes the line least.
+/// Of several that hardly change it, the newest. `age` is higher for newer points, and none for those that stay.
+fn partner(old: &Curve, i: usize, age: impl Fn(usize) -> Option<i64>) -> Result<Option<usize>, String> {
+    let def = &old.def;
+    let (s, e) = section_around(def, i - 1, i + 1);
+    let left = e - s;
+    if left == 2 || left % 2 == 1 {
+        return Ok(None);
+    }
+    let change = |q: usize| {
+        let pts: Vec<LinePt> = (0..def.len()).filter(|&k| k != i && k != q).map(|k| def[k]).collect();
+        let new = curve_of(&pts, false);
+        old.path.iter().map(|&p| new.locate(p).1).fold(0.0, f64::max)
+    };
+    let near: Vec<(f64, i64, usize)> = (s + 1..e).filter(|&q| q != i && !def[q].corner).filter_map(|q| Some((change(q), age(q)?, q))).collect();
+    let least = near.iter().map(|n| n.0).fold(f64::INFINITY, f64::min);
+    let best = near.into_iter().filter(|n| n.0 <= least + SAME).max_by_key(|n| n.1);
+    best.map(|b| Some(b.2)).ok_or_else(|| "This cannot be deleted: a curve needs its points in pairs, and the others here are used or graded".into())
+}
+
 fn insert_in_model(s: &mut Store, line: i64, at: Pt) -> Result<i64, String> {
     let sc = s.int(line, "Sc");
     if sc == 0 {
@@ -117,24 +152,36 @@ fn insert_in_model(s: &mut Store, line: i64, at: Pt) -> Result<i64, String> {
     if old.def.iter().any(|q| q.at.dist(p) < SAME) {
         return Err("There is already a point here".into());
     }
-    let new = add_point(s, sc, s.int(line, "Geom"), p)?;
-    let (sc, line) = (sc + 1, line + 1);
+    let i = (u.floor() as usize).min(old.def.len() - 2);
+    let mut parts = vec![(i, p)];
+    parts.extend(second_part(&old.def, i).map(|k| (k, old.at_section(k as f64 + 0.5))));
+    let new = sc;
+    let (mut sc, mut line) = (sc, line);
+    let mut added = Vec::new();
+    for &(k, at) in &parts {
+        added.push((k, add_point(s, sc, s.int(line, "Geom"), at)?));
+        (sc, line) = (sc + 1, line + 1);
+    }
+    added.sort_unstable();
     let mut points = s.ints(sc, "Lieu");
-    let i = (u.floor() as usize).min(points.len() - 2);
-    points.insert(i + 1, new);
     let mut corner = s.ints(sc, "car");
-    corner.resize(points.len() - 1, 1);
-    // A point without grading must lie on a curve to follow its neighbours in the other sizes.
-    corner.insert(i + 1, 0);
-    let after = (i + 1) as i64;
-    let mut own: Vec<i64> = s.ints(sc, "ev").into_iter().map(|e| e + i64::from(e >= after)).chain([after]).collect();
+    corner.resize(points.len(), 1);
+    let mut own = s.ints(sc, "ev");
+    for &(k, rec) in added.iter().rev() {
+        points.insert(k + 1, rec);
+        // A point without grading must lie on a curve to follow its neighbours in the other sizes.
+        corner.insert(k + 1, 0);
+        let after = (k + 1) as i64;
+        own.iter_mut().filter(|e| **e >= after).for_each(|e| *e += 1);
+        own.push(after);
+    }
     own.sort_unstable();
     s.set_ints(sc, "Lieu", &points)?;
     s.set_ints(sc, "car", &corner)?;
     if s.has(sc, "ev") {
         s.set_ints(sc, "ev", &own)?;
     }
-    keep_places(s, line, &old, |v| if v > i as f64 { v + 1.0 } else { v })?;
+    keep_places(s, line, &old, |v| v + parts.iter().filter(|e| v > e.0 as f64).count() as f64)?;
     Ok(new)
 }
 
@@ -203,6 +250,7 @@ fn delete_point(s: &mut Store, k: i64) -> Result<(), String> {
     }
     let sc = s.users(k).into_iter().map(|(n, _)| n).find(|&n| s.kind(n) == "Sc").unwrap_or(0);
     check_free(s, k, sc)?;
+    let mut gone = vec![k];
     if sc > 0 {
         let mut points = s.ints(sc, "Lieu");
         let i = points.iter().position(|&p| p == k).ok_or("The point is gone")?;
@@ -214,22 +262,36 @@ fn delete_point(s: &mut Store, k: i64) -> Result<(), String> {
         }
         let line = s.of_kind("Crb").into_iter().find(|&l| s.int(l, "Sc") == sc).ok_or("The line of this point is missing")?;
         let old = curve_of_line(s, line)?;
-        points.remove(i);
+        let age = |q: usize| {
+            let r = points[q];
+            (is_plain(s, r) && s.ints(r, "Loi").is_empty() && points.iter().filter(|&&p| p == r).count() == 1 && check_free(s, r, sc).is_ok())
+            .then_some(r)
+        };
+        let mut out: Vec<usize> = partner(&old, i, age)?.into_iter().chain([i]).collect();
+        out.sort_unstable();
+        gone.extend(out.iter().map(|&q| points[q]).filter(|&r| r != k));
         let mut corner = s.ints(sc, "car");
-        if i < corner.len() {
-            corner.remove(i);
+        let mut own = s.ints(sc, "ev");
+        for &q in out.iter().rev() {
+            points.remove(q);
+            if q < corner.len() {
+                corner.remove(q);
+            }
+            let n = q as i64;
+            own = own.into_iter().filter(|&e| e != n).map(|e| e - i64::from(e > n)).collect();
         }
-        let n = i as i64;
-        let own: Vec<i64> = s.ints(sc, "ev").into_iter().filter(|&e| e != n).map(|e| e - i64::from(e > n)).collect();
         s.set_ints(sc, "Lieu", &points)?;
         s.set_ints(sc, "car", &corner)?;
         if s.has(sc, "ev") {
             s.set_ints(sc, "ev", &own)?;
         }
-        keep_places(s, line, &old, |v| if v > n as f64 { v - 1.0 } else { v })?;
+        keep_places(s, line, &old, |v| v - out.iter().filter(|&&q| v > q as f64).count() as f64)?;
     }
-    unlist(s, k)?;
-    drop_record(s, k)
+    for r in gone {
+        unlist(s, s.now(r).ok_or("The point is gone")?)?;
+        drop_record(s, r)?;
+    }
+    Ok(())
 }
 
 fn delete_line(s: &mut Store, k: i64) -> Result<(), String> {
@@ -462,8 +524,13 @@ impl Pattern {
             let i = (u.floor() as usize).min(c.def.len() - 2);
             // Between two corners the line stays straight on either side.
             let corner = c.def[i].corner && c.def[i + 1].corner;
-            pts.insert(i + 1, LinePt { at: p, corner, rec: None });
-            Ok(Picked { sheet, at: At::Own { object: id, index: i + 1 } })
+            let second = second_part(&c.def, i).filter(|_| !corner);
+            let mut parts: Vec<(usize, Pt)> = second.map(|k| (k, c.at_section(k as f64 + 0.5))).into_iter().chain([(i, p)]).collect();
+            parts.sort_unstable_by_key(|e| e.0);
+            for &(k, at) in parts.iter().rev() {
+                pts.insert(k + 1, LinePt { at, corner, rec: None });
+            }
+            Ok(Picked { sheet, at: At::Own { object: id, index: i + 1 + usize::from(second.is_some_and(|k| k < i)) } })
         })
     }
 
@@ -489,7 +556,12 @@ impl Pattern {
                             if pts.len() <= if *closed { 3 } else { 2 } {
                                 return Err("The line needs this point. Click on the line itself to delete all of it".into());
                             }
-                            pts.remove(index);
+                            let c = curve_of(pts, *closed);
+                            let with = if index == 0 || index + 1 >= c.def.len() { None } else { partner(&c, index, |q| (q < pts.len()).then_some(0)).ok().flatten() };
+                            pts.remove(index.max(with.unwrap_or(0)));
+                            if let Some(q) = with {
+                                pts.remove(index.min(q));
+                            }
                             return Ok("Point");
                         }
                         object

@@ -19,8 +19,8 @@
 //! carry `Loi` rules: tables of x/y moves at breakpoints (`Reg` + `Tail` → `TlS`) along each grading
 //! axis (`TEvol`, e.g. "Gradation" for sizes and "Conformation"), linear in between. Points without a
 //! rule follow the graded points on either side by a similarity transform. Each section between
-//! marked points is drawn as a Catmull-Rom curve through all its points, with parabolic ends.
-//! Checked on Lectra's PANTALON sample: every piece within 0.48 mm of Diamino's outline, both sizes.
+//! marked points is drawn with circular arcs, see `arcs`.
+//! Checked on Lectra's PANTALON sample: every piece within 0.33 mm of Diamino's outline, both sizes.
 
 use crate::geom::Pt;
 use std::collections::HashMap;
@@ -88,8 +88,15 @@ fn rd<const N: usize>(b: &[u8], i: usize) -> Result<[u8; N], String> {
     b.get(i..i + N).and_then(|s| s.try_into().ok()).ok_or_else(|| format!("model file ends early at byte {i}"))
 }
 
+/// Newer versions of Modaris protect what they save. Such files are left alone.
+pub const PROTECTED: &str = "this model was saved by a newer Modaris in a protected form. In Modaris, use File, Export AAMA Format or Export ASTM Format, and open the .dxf";
+
 impl Model {
     pub fn parse(b: &[u8]) -> Result<Model, String> {
+        let note = b"TXT_INCOMPATIBLE_FILE_VERSION";
+        if b[..b.len().min(256)].windows(note.len()).any(|w| w == note) {
+            return Err(PROTECTED.into());
+        }
         let mut syms = vec![String::new()];
         let mut layouts: Vec<Layout> = vec![Layout { name: 0, fields: Vec::new() }];
         let mut objs = vec![Obj { kind: String::new(), fields: HashMap::new() }];
@@ -311,7 +318,7 @@ impl Model {
                 base.push(Pt::new(x, y));
                 let mk = car.get(ix).copied().unwrap_or(1) == 1 || n == 0 || n + 1 == idx.len();
                 marked.push(mk);
-                graded.push(if mk || !l.ints("Loi").is_empty() { Some(self.grade(l, &at)) } else { None });
+                graded.push(if n == 0 || n + 1 == idx.len() || !l.ints("Loi").is_empty() { Some(self.grade(l, &at)) } else { None });
             }
             // Points without a rule follow the graded ones on either side (similarity transform).
             let mut n = 0;
@@ -343,7 +350,7 @@ impl Model {
             let mut s = 0;
             for e in 1..pts.len() {
                 if marked[e] {
-                    out.extend(catmull_rom(&pts[s..=e]));
+                    out.extend(arcs(&pts[s..=e]));
                     s = e;
                 }
             }
@@ -373,40 +380,45 @@ fn interp(p: &[(f64, f64, f64)], t: f64) -> (f64, f64) {
     (a.1 + u * (b.1 - a.1), a.2 + u * (b.2 - a.2))
 }
 
-/// Points of a Catmull-Rom curve through `p` (spacing by distance), without the last point. At both
-/// ends the curve keeps bending like a parabola, as Diamino draws it. A section of two points is a
-/// straight line.
-fn catmull_rom(p: &[Pt]) -> Vec<Pt> {
-    let n = p.len();
-    if n < 3 {
-        return vec![p[0]];
-    }
-    let h: Vec<f64> = p.windows(2).map(|w| w[0].dist(w[1]).max(1e-9)).collect();
-    let slope = |k: usize| Pt::new((p[k + 1].x - p[k].x) / h[k], (p[k + 1].y - p[k].y) / h[k]);
-    // Direction at every point: parallel to the line between its neighbours.
-    let mut dir = vec![Pt::new(0.0, 0.0); n];
-    for k in 1..n - 1 {
-        let l = h[k - 1] + h[k];
-        dir[k] = Pt::new((p[k + 1].x - p[k - 1].x) / l, (p[k + 1].y - p[k - 1].y) / l);
-    }
-    let end = |s: Pt, d: Pt| Pt::new(2.0 * s.x - d.x, 2.0 * s.y - d.y);
-    dir[0] = end(slope(0), dir[1]);
-    dir[n - 1] = end(slope(n - 2), dir[n - 2]);
-
+/// A curve through the points of one section as Modaris draws its "semi-circular" lines, without the
+/// last point. The points are taken three at a time. The curve passes the middle one parallel to the
+/// line between the outer two, with a circular arc on either side. Two points left over are joined by
+/// a straight line. Checked against Modaris V8R1 on screen.
+fn arcs(p: &[Pt]) -> Vec<Pt> {
     let mut out = Vec::new();
-    for k in 0..n - 1 {
-        let steps = ((h[k] / 4.0).ceil() as usize).clamp(1, 16);
-        for s in 0..steps {
-            let u = s as f64 / steps as f64;
-            let (u2, u3) = (u * u, u * u * u);
-            let (a, da, b, db) = (2.0 * u3 - 3.0 * u2 + 1.0, (u3 - 2.0 * u2 + u) * h[k], 3.0 * u2 - 2.0 * u3, (u3 - u2) * h[k]);
-            out.push(Pt::new(
-                a * p[k].x + da * dir[k].x + b * p[k + 1].x + db * dir[k + 1].x,
-                a * p[k].y + da * dir[k].y + b * p[k + 1].y + db * dir[k + 1].y,
-            ));
-        }
+    let mut k = 0;
+    while k + 2 < p.len() {
+        let (a, m, z) = (p[k], p[k + 1], p[k + 2]);
+        let dir = (z.y - a.y).atan2(z.x - a.x);
+        let mut back = arc(m, a, dir + std::f64::consts::PI);
+        back.push(a);
+        back.reverse();
+        back.pop();
+        out.extend(back);
+        out.extend(arc(m, z, dir));
+        k += 2;
+    }
+    if k + 1 < p.len() {
+        out.push(p[k]);
     }
     out
+}
+
+/// Circular arc from `a`, where it runs in direction `dir`, to `b`, without `b`.
+fn arc(a: Pt, b: Pt, dir: f64) -> Vec<Pt> {
+    use std::f64::consts::{FRAC_PI_2, PI};
+    let half = ((b.y - a.y).atan2(b.x - a.x) - dir + PI).rem_euclid(2.0 * PI) - PI;
+    let chord = a.dist(b);
+    if half.abs() < 1e-6 || half.sin().abs() < 1e-9 || chord < 1e-9 {
+        return vec![a];
+    }
+    let r = chord / (2.0 * half.sin());
+    let o = Pt::new(a.x + r * (dir + FRAC_PI_2).cos(), a.y + r * (dir + FRAC_PI_2).sin());
+    // Steps short enough to stay within 0.01 mm of the arc.
+    let step = 2.0 * (1.0 - (0.01 / r.abs()).min(1.0)).acos();
+    let n = ((2.0 * half.abs() / step).ceil() as usize).clamp(1, 256);
+    let at = |i: usize| dir - FRAC_PI_2 + 2.0 * half * i as f64 / n as f64;
+    std::iter::once(a).chain((1..n).map(|i| Pt::new(o.x + r * at(i).cos(), o.y + r * at(i).sin()))).collect()
 }
 
 #[cfg(test)]
@@ -545,20 +557,24 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn catmull_rom_passes_through_points() {
-        let p = [Pt::new(0.0, 0.0), Pt::new(50.0, 20.0), Pt::new(100.0, 0.0)];
-        let c = catmull_rom(&p);
-        assert!(c.iter().any(|q| q.dist(p[1]) < 1e-9));
-        assert_eq!(c[0], p[0]);
+    fn a_curve_is_two_arcs_that_pass_the_middle_point_in_one_direction() {
+        // On one circle when the middle point is halfway: centre (50, 0), radius 50.
+        let c = arcs(&[Pt::new(0.0, 0.0), Pt::new(50.0, 50.0), Pt::new(100.0, 0.0)]);
+        assert!(c[0] == Pt::new(0.0, 0.0) && c.len() > 20 && c.iter().all(|q| (q.dist(Pt::new(50.0, 0.0)) - 50.0).abs() < 1e-6));
+        // Measured in Modaris: 10 mm into this curve it is 19.6 mm high.
+        let c = arcs(&[Pt::new(0.0, 0.0), Pt::new(30.0, 35.0), Pt::new(110.0, 50.0), Pt::new(150.0, 10.0)]);
+        let at = |x: f64| c.windows(2).find(|w| w[0].x <= x && w[1].x > x).map(|w| w[0].y + (w[1].y - w[0].y) * (x - w[0].x) / (w[1].x - w[0].x));
+        assert!((at(10.0).unwrap() - 19.6).abs() < 0.3, "{:?}", at(10.0));
+        // The fourth point is left over, so the curve ends with a straight line.
+        assert_eq!(c.last(), Some(&Pt::new(110.0, 50.0)));
     }
 
-    /// The curve must keep bending up to the ends of a section, as Diamino draws it. Flat ends cut
-    /// up to 1 mm off curved pieces, which then seemed to overlap their neighbours.
     #[test]
-    fn curve_keeps_bending_at_its_ends() {
-        let y = |x: f64| 20.0 - (x - 50.0).powi(2) / 125.0;
-        for q in catmull_rom(&[Pt::new(0.0, 0.0), Pt::new(50.0, 20.0), Pt::new(100.0, 0.0)]) {
-            assert!((q.y - y(q.x)).abs() < 1e-6, "({}, {}) should be at y = {}", q.x, q.y, y(q.x));
-        }
+    fn says_what_to_do_with_a_protected_file() {
+        let mut b = vec![0xF7, 0xFF];
+        b.extend(b"INCALEFID");
+        b.extend((-44i16).to_le_bytes());
+        b.extend(b"TXT_INCOMPATIBLE_FILE_VERSION_USE_A_HIGHER_M");
+        assert_eq!(Model::parse(&b).err().unwrap(), PROTECTED);
     }
 }

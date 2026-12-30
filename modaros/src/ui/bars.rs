@@ -60,7 +60,7 @@ pub fn show(app: &mut App, ui: &mut Ui, z: &Zones) -> Chosen {
             Tool::Delete => "COM_SUPPRIME",
             Tool::Notch => "COM_ADDCRAN",
             Tool::Straight(_) => "COM_DROITE",
-            Tool::Curve => "COM_BEZIER",
+            Tool::Curve => "COM_SEMICIR",
             _ => "hand",
         };
         glyph::paint(&p, z.active.shrink(6.0), icon);
