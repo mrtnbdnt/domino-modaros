@@ -58,6 +58,10 @@ pwsh -File domino/build-installer.ps1
 
 The installer and the portable ZIP are written to `domino/dist`.
 
+## Licence
+
+[MIT](LICENSE): free to use, change and share, as long as you keep the copyright and licence notice.
+
 ---
 
 Domino and Modaros are independent projects. They are not made, approved or supported by Lectra. Diamino and Modaris
