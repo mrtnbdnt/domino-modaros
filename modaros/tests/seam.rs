@@ -1,5 +1,5 @@
 //! Cut lines around a square piece of 100 x 50 mm, and setting the width of an allowance.
-use modaros::{geom::Pt, import, mdl_geom::Outline, model::Pattern, seam::Corner};
+use modaros::{geom::Pt, import, mdl_geom::Outline, model::Pattern, seam::{open_pleats, Corner, Pleat}};
 mod common;
 use common::*;
 
@@ -10,7 +10,7 @@ fn square_piece(wide: [f64; 4], corner: Corner, clockwise: bool) -> Outline {
     }
     let sides = (0..4).map(|i| vec![p[i], p[(i + 1) % 4]]).collect();
     // Only the corner where the second side starts is special.
-    Outline { sides, seams: wide.map(|w| (w, w)).to_vec(), corners: vec![Corner::Meet, corner, Corner::Meet, Corner::Meet], moved: 0., gap: 0. }
+    Outline { sides, seams: wide.map(|w| (w, w)).to_vec(), corners: vec![Corner::Meet, corner, Corner::Meet, Corner::Meet], pleats: vec![], moved: 0., gap: 0. }
 }
 
 fn has(o: &Outline, want: &[(f64, f64)]) {
@@ -44,7 +44,7 @@ fn a_mirrored_corner_covers_the_piece_when_it_is_folded_back() {
     // A leaning side: folded over the bottom hem, the allowance must follow the side.
     let p = [(0., 0.), (100., 0.), (120., 50.), (0., 50.)].map(|(x, y)| Pt::new(x, y));
     let sides = (0..4).map(|i| vec![p[i], p[(i + 1) % 4]]).collect();
-    let o = Outline { sides, seams: vec![(30., 30.), (10., 10.), (10., 10.), (10., 10.)], corners: vec![Corner::Meet, Corner::Mirror(false), Corner::Meet, Corner::Meet], moved: 0., gap: 0. };
+    let o = Outline { sides, seams: vec![(30., 30.), (10., 10.), (10., 10.), (10., 10.)], corners: vec![Corner::Meet, Corner::Mirror(false), Corner::Meet, Corner::Meet], pleats: vec![], moved: 0., gap: 0. };
     let edge = 10. * (1f64 + 0.4 * 0.4).sqrt();
     // On the fold, and 30 mm below it as far out as 30 mm above it.
     has(&o, &[(100. + edge, 0.), (100. + edge + 12., -30.)]);
@@ -55,7 +55,7 @@ fn sides_that_run_on_with_another_width_step_across() {
     // The second side leaves the first at under 2 degrees, so their cut lines meet over 300 mm away.
     let p = [(0., 0.), (100., 0.), (200., 3.), (200., 80.), (0., 80.)].map(|(x, y)| Pt::new(x, y));
     let sides = (0..5).map(|i| vec![p[i], p[(i + 1) % 5]]).collect();
-    let o = Outline { sides, seams: vec![(0., 0.), (10., 10.), (10., 10.), (10., 10.), (10., 10.)], corners: vec![Corner::Meet; 5], moved: 0., gap: 0. };
+    let o = Outline { sides, seams: vec![(0., 0.), (10., 10.), (10., 10.), (10., 10.), (10., 10.)], corners: vec![Corner::Meet; 5], pleats: vec![], moved: 0., gap: 0. };
     assert!(o.cut().concat().iter().all(|q| q.x < 230. && q.y > -11.), "{:?}", o.cut());
 }
 
@@ -134,4 +134,46 @@ fn a_mirrored_copy_gets_the_same_width() {
     let (own, copy) = (crb("Sc"), crb("CrTr"));
     assert_eq!(copy, [own[0]], "one record for both");
     assert_eq!((s.float(own[0], "d"), s.float(own[1], "d")), (Some(25.), Some(10.)));
+}
+
+fn area(p: &[Pt]) -> f64 {
+    (0..p.len()).map(|i| p[i].x * p[(i + 1) % p.len()].y - p[i].y * p[(i + 1) % p.len()].x).sum::<f64>().abs() / 2.
+}
+
+fn upright(edge: f64, fold: f64) -> Pleat {
+    let l = |x: f64| [Pt::new(x, -5.), Pt::new(x, 200.)];
+    Pleat { edge: l(edge), fold: l(fold) }
+}
+
+#[test]
+fn an_open_pleat_adds_twice_its_depth() {
+    let p = [(0., 0.), (100., 0.), (100., 50.), (0., 50.)].map(|(x, y)| Pt::new(x, y));
+    let far = |q: &[Pt]| q.iter().map(|p| p.x).fold(f64::MIN, f64::max);
+    let one = open_pleats(&p, &[upright(30., 40.)]);
+    assert!((far(&one) - 120.).abs() < 1e-9 && (area(&one) - 6000.).abs() < 1e-6);
+    // The other way round the right side stays where it is.
+    let low = open_pleats(&p, &[upright(40., 30.)]).iter().map(|p| p.x).fold(f64::MAX, f64::min);
+    assert!((low + 20.).abs() < 1e-9);
+    // Each next pleat moves along with the cloth, in any order.
+    for l in [[upright(30., 40.), upright(60., 65.)], [upright(60., 65.), upright(30., 40.)]] {
+        let two = open_pleats(&p, &l);
+        assert!((far(&two) - 130.).abs() < 1e-9 && (area(&two) - 6500.).abs() < 1e-6, "{two:?}");
+    }
+}
+
+#[test]
+fn a_slanted_edge_zigzags_over_a_pleat() {
+    // The top rises from 50 to 100; under the pleat it is cut three times: up, down and up again.
+    let p = [(0., 0.), (100., 0.), (100., 100.), (0., 50.)].map(|(x, y)| Pt::new(x, y));
+    let q = open_pleats(&p, &[upright(40., 60.)]);
+    for (x, y) in [(40., 70.), (60., 80.), (80., 70.), (100., 80.), (140., 100.)] {
+        assert!(q.iter().any(|p| p.dist(Pt::new(x, y)) < 1e-9), "{x}, {y} is not in {q:?}");
+    }
+}
+
+#[test]
+fn a_pleat_beside_the_piece_changes_nothing() {
+    let p = [(0., 0.), (100., 0.), (100., 50.), (0., 50.)].map(|(x, y)| Pt::new(x, y));
+    assert_eq!(open_pleats(&p, &[upright(300., 310.)]).len(), 4);
+    assert_eq!(open_pleats(&p, &[upright(30., 30.)]).len(), 4);
 }

@@ -17,7 +17,7 @@
 use crate::geom::Pt;
 use crate::mdl::{arcs, interp, Model, Obj};
 use crate::model::{LinePt, Shape};
-use crate::seam::Corner;
+use crate::seam::{Corner, Pleat};
 use std::cell::RefCell;
 use std::collections::HashMap;
 
@@ -299,6 +299,7 @@ pub struct Outline {
     pub seams: Vec<(f64, f64)>,
     /// How the allowance is cut where each side starts.
     pub corners: Vec<Corner>,
+    pub pleats: Vec<Pleat>,
     /// Furthest a corner was moved onto the crossing of its two sides.
     pub moved: f64,
     /// Largest distance left between a corner and its line; 0 when everything joins.
@@ -701,7 +702,7 @@ impl<'a> Resolver<'a> {
             return Err("the outline has fewer than 3 points".into());
         }
         let seams = (0..n).map(|i| self.seam(sides[order[i]], &curves[i], corners[i], corners[(i + 1) % n])).collect();
-        Ok(Outline { sides: parts, seams, corners: kinds, moved, gap })
+        Ok(Outline { sides: parts, seams, corners: kinds, pleats: self.pleats(piece, cont)?, moved, gap })
     }
 
     /// Width of the seam allowance along a side. The side can have one of its own; otherwise its line has it.
@@ -718,6 +719,23 @@ impl<'a> Resolver<'a> {
         // How much narrower the allowance is on this piece, as for fusing.
         let less = width(side.int("Vther"));
         (w.0 - less.0, w.1 - less.1)
+    }
+
+    /// The pleats of a piece whose cloth is opened in its cut line.
+    fn pleats(&self, piece: i64, cont: i64) -> R<Vec<Pleat>> {
+        if !self.m.of_kind("Deplie").any(|(_, o)| o.int("Cont") == cont) {
+            return Ok(Vec::new());
+        }
+        let mut out = Vec::new();
+        for (_, o) in self.m.of_kind("IntPiec").filter(|(_, o)| o.int("Piec") == piece) {
+            for &k in o.ints("Pli") {
+                let o = self.get(k, "Pli")?;
+                // Which of the two is which only decides the side that stays in place, as in Modaris.
+                let line = |a: &str, b: &str| Ok::<_, String>([self.point(o.int(a))?, self.point(o.int(b))?]);
+                out.push(Pleat { edge: line("f1", "f2")?, fold: line("p1", "p2")? });
+            }
+        }
+        Ok(out)
     }
 
     /// The corner where a side starts. Newer models give its full name, with sizes, in `nod`.

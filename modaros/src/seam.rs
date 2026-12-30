@@ -119,7 +119,18 @@ impl Outline {
         self.seams.iter().any(|w| w.0.abs() > 1e-9 || w.1.abs() > 1e-9)
     }
 
-    /// The cut line, one part for each side that has any length.
+    /// The cut line of the flat cloth: with the seam allowance, and with the pleats open.
+    pub fn cloth(&self) -> Vec<Vec<Pt>> {
+        let cut = self.cut();
+        if self.pleats.is_empty() {
+            return cut;
+        }
+        let mut one = cut.concat();
+        one.dedup_by(|a, b| a.dist(*b) < 1e-6);
+        vec![open_pleats(&one, &self.pleats)]
+    }
+
+    /// The cut line with the pleats closed, one part for each side that has any length.
     pub fn cut(&self) -> Vec<Vec<Pt>> {
         let mut sides: Vec<(Vec<Pt>, (f64, f64), Corner)> = Vec::new();
         for ((s, w), c) in self.sides.iter().zip(&self.seams).zip(&self.corners) {
@@ -162,6 +173,111 @@ impl Outline {
             })
             .collect()
     }
+}
+
+/// A pleat, as it lies on the closed piece: the cloth goes past `edge` to `fold`, back under to `edge`, and on from
+/// there.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Pleat {
+    pub edge: [Pt; 2],
+    pub fold: [Pt; 2],
+}
+
+/// Distance from a line; positive on its left.
+fn beside(l: [Pt; 2], q: Pt) -> f64 {
+    let d = unit(l[0], l[1]);
+    d.x * (q.y - l[0].y) - d.y * (q.x - l[0].x)
+}
+
+/// The point mirrored over a line.
+fn mirror(l: [Pt; 2], q: Pt) -> Pt {
+    let (d, h) = (unit(l[0], l[1]), beside(l, q));
+    Pt::new(q.x + 2.0 * h * d.y, q.y - 2.0 * h * d.x)
+}
+
+/// A closed line with a point wherever it crosses `l`.
+fn split_at(poly: &[Pt], l: [Pt; 2]) -> Vec<Pt> {
+    let mut out = Vec::new();
+    for (i, &a) in poly.iter().enumerate() {
+        let b = poly[(i + 1) % poly.len()];
+        out.push(a);
+        let (x, y) = (beside(l, a), beside(l, b));
+        if x * y < 0.0 && x.abs() > 1e-9 && y.abs() > 1e-9 {
+            let t = x / (x - y);
+            out.push(Pt::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t));
+        }
+    }
+    out
+}
+
+/// The outline of the flat cloth of a piece that is cut with its pleats closed. The part before a pleat stays where
+/// it is. Along the pleat the outline runs over all three layers, so it zigzags where the edge is not straight.
+pub fn open_pleats(poly: &[Pt], pleats: &[Pleat]) -> Vec<Pt> {
+    let mut poly = poly.to_vec();
+    let mut left = pleats.to_vec();
+    while !left.is_empty() {
+        let Pleat { edge, mut fold } = left.remove(0);
+        // The strip between the two lines is on the left of `edge` when `way` is 1.
+        let way = beside(edge, fold[0]) + beside(edge, fold[1]);
+        if way.abs() < 1e-6 || poly.len() < 3 {
+            continue;
+        }
+        let way = way.signum();
+        if (edge[1].x - edge[0].x) * (fold[1].x - fold[0].x) + (edge[1].y - edge[0].y) * (fold[1].y - fold[0].y) < 0.0 {
+            fold.reverse();
+        }
+        let past = |l: [Pt; 2], q: Pt| beside(l, q) * way;
+        let on = |q: Pt| mirror(fold, mirror(edge, q));
+        #[derive(Clone, Copy, PartialEq)]
+        enum Part { Before, Strip, After }
+        let whole = split_at(&split_at(&poly, edge), fold);
+        let n = whole.len();
+        let part = |i: usize| {
+            let (a, b) = (whole[i % n], whole[(i + 1) % n]);
+            let m = Pt::new((a.x + b.x) / 2.0, (a.y + b.y) / 2.0);
+            if past(edge, m) < 0.0 { Part::Before } else if past(fold, m) < 0.0 { Part::Strip } else { Part::After }
+        };
+        let Some(start) = (0..n).find(|&i| part(i) != part(i + n - 1)) else { continue };
+        let mut out: Vec<Pt> = Vec::new();
+        let mut i = start;
+        while i < start + n {
+            let kind = part(i);
+            let mut j = i;
+            while j < start + n && part(j) == kind {
+                j += 1;
+            }
+            let run: Vec<Pt> = (i..=j).map(|k| whole[k % n]).collect();
+            let (from, to) = (part(i + n - 1), part(j));
+            let back = || run.iter().rev().map(|&q| mirror(fold, q));
+            match kind {
+                Part::Before => out.extend(&run),
+                Part::After => out.extend(run.iter().map(|&q| on(q))),
+                Part::Strip if from == Part::Before && to == Part::After => {
+                    out.extend(&run);
+                    out.extend(back());
+                    out.extend(run.iter().map(|&q| on(q)));
+                }
+                Part::Strip if from == Part::After && to == Part::Before => {
+                    out.extend(run.iter().map(|&q| on(q)));
+                    out.extend(back());
+                    out.extend(&run);
+                }
+                // The outline turns back before it has crossed the pleat.
+                Part::Strip if from == Part::After => out.extend(run.iter().map(|&q| on(q))),
+                Part::Strip => out.extend(&run),
+            }
+            i = j;
+        }
+        out.dedup_by(|a, b| a.dist(*b) < 1e-6);
+        poly = out;
+        for q in &mut left {
+            let m = Pt::new((q.edge[0].x + q.edge[1].x) / 2.0, (q.edge[0].y + q.edge[1].y) / 2.0);
+            if past(edge, m) > 0.0 {
+                *q = Pleat { edge: q.edge.map(on), fold: q.fold.map(on) };
+            }
+        }
+    }
+    poly
 }
 
 /// Wider than this, in mm, is a typing mistake.

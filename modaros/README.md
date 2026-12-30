@@ -50,7 +50,7 @@ in every size. Unchanged models matched within 0.6 mm. Changed models matched wi
 sharp bend in a line that has a parallel copy (up to 2.4 mm in one test). Look at every size before you cut.
 
 Cut lines were compared on 83 pieces in two sizes each: 145 of 166 matched within 0.4 mm. Most others differed by up
-to 4 mm at a corner. Cut lines do not include the cloth of pleats yet; the assistant names the pieces that have them.
+to 4 mm at a corner. Pleats are drawn open in the cut line, as in Modaris (three pieces compared, within 3 mm).
 Seam allowances changed in Modaros were opened in Modaris V8R1 in six models, and Modaris used the new widths.
 
 Newer versions of Modaris (seen with V8R1) save `.MDL` files in a protected form that Modaros and Domino do not open.

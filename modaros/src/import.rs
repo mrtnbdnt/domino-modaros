@@ -171,12 +171,12 @@ fn from_mdl(b: Vec<u8>, name: &str, size: Option<Step>) -> Result<Pattern, Strin
                     if o.gap > 0.0 {
                         gaps.push(format!("{title} ({:.1} mm)", o.gap));
                     }
-                    let cut = if o.has_seam() { o.cut() } else { Vec::new() };
+                    let cut = if o.has_seam() || !o.pleats.is_empty() { o.cloth() } else { Vec::new() };
                     let piece = Some(PieceLine {
                         sides: o.sides.clone(),
                         cut,
                         seams: o.seams.clone(),
-                        pleats: m.of_kind("Deplie").any(|(_, d)| m.obj(d.int("Cont")).is_some_and(|c| c.int("Piec") == pc)),
+                        pleats: !o.pleats.is_empty(),
                     });
                     if one {
                         if let Some(s) = i.p.sheet_mut(sheet) {

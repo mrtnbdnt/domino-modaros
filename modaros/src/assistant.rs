@@ -187,7 +187,7 @@ pub fn look(p: &Pattern) -> Vec<Advice> {
             if has_seams && piece.cut.is_empty() {
                 no_seam.push(s);
             }
-            for (at, far) in spikes(piece) {
+            for (at, far) in if piece.pleats { Vec::new() } else { spikes(piece) } {
                 say(Kind::Look, format!("The cut line of {name} has a long tip here: {far:.0} mm from the corner"), vec![(s.id, Some(at))]);
             }
         }
@@ -210,12 +210,14 @@ pub fn look(p: &Pattern) -> Vec<Advice> {
     for (l, one, more) in [
         (no_grain, "has no grain line, so a marker cannot tell how to lay it on the fabric", "have no grain line, so a marker cannot tell how to lay them on the fabric"),
         (no_seam, "has no seam allowance, but other pieces do", "have no seam allowance, but other pieces do"),
-        (pleated, "has pleats: its real cut line is larger, because the cloth of the pleats is not added here", "have pleats: their real cut lines are larger, because the cloth of the pleats is not added here"),
     ] {
         if !l.is_empty() {
             let text = if l.len() == 1 { format!("{} {one}", l[0].name) } else { format!("{} pieces {more}: {}", l.len(), list(&l)) };
             say(Kind::Look, text, l.iter().map(|s| (s.id, None)).collect());
         }
+    }
+    if !pleated.is_empty() {
+        say(Kind::Tip, format!("The cut line shows the pleats open: {}", list(&pleated)), pleated.iter().map(|s| (s.id, None)).collect());
     }
     let mut names: HashMap<&str, Vec<Id>> = HashMap::new();
     for s in p.sheets.iter().filter(|s| s.piece.is_some()) {
