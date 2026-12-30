@@ -61,6 +61,7 @@ pub fn show(app: &mut App, ui: &mut Ui, z: &Zones) {
     }
     p.rect_stroke(d, 4.0, Stroke::new(1.0, Color32::from_white_alpha(50)), StrokeKind::Outside);
 
+    super::helper::marks(app, &p);
     if matches!(app.tool, Tool::Grade | Tool::Equate(_)) {
         picked(app, &p, None);
     }
@@ -229,6 +230,13 @@ fn draw_sheet(app: &App, p: &Painter, s: &Sheet, r: Rect) {
                     inside.line_segment([e, e + n - n.rot90() * 0.5], st);
                 }
             }
+        }
+    }
+    if let Some(q) = s.piece.as_ref().filter(|q| show.seams && !q.cut.is_empty()) {
+        // Drawn piece by piece: where a line turns back on itself, as at a slit, one long line would shoot out.
+        let l: Vec<Pos2> = q.cut.iter().flatten().map(|&q| at(q)).collect();
+        for (a, b) in l.iter().zip(l.iter().cycle().skip(1)) {
+            inside.line_segment([*a, *b], Stroke::new(1.2, theme::SEAM));
         }
     }
     if show.titles && r.width() > 40.0 {

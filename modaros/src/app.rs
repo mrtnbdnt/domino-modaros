@@ -1,5 +1,6 @@
 //! What the program knows and does. The window parts in `ui` only show it and call `run`.
 
+use crate::assistant::{self, Assistant};
 use crate::catalog::{is_ready, Catalog, Command, Entry, Shortcut};
 use crate::draw::Spot;
 use crate::edit::Picked;
@@ -202,6 +203,10 @@ pub enum Tool {
     Straight(Option<Spot>),
     /// Drawing curves; the points so far are in `App::curve`.
     Curve,
+    /// Setting the seam allowance of a line.
+    Seam,
+    /// Choosing two sides for the assistant to compare.
+    Compare,
 }
 
 impl Tool {
@@ -220,6 +225,8 @@ pub struct Show {
     pub grid: bool,
     pub ruler: bool,
     pub layer_colors: bool,
+    /// The cut line around the pieces.
+    pub seams: bool,
 }
 
 /// The grading table on view.
@@ -230,6 +237,13 @@ pub struct Table {
     pub cells: Vec<[String; 2]>,
     /// The point had no rule and follows its neighbours.
     pub follows: bool,
+}
+
+/// The line whose seam allowance is being set, and the typed widths at its start and end.
+pub struct Seam {
+    pub sheet: Id,
+    pub at: Pt,
+    pub wide: [String; 2],
 }
 
 type KnownSizes = (std::sync::Arc<Vec<u8>>, i64, Vec<Axis>);
@@ -300,6 +314,8 @@ pub struct App {
     /// Whether `.MDL` is offered when saving.
     pub mdl_offered: bool,
     pub updates: updater::Updater,
+    pub assistant: Assistant,
+    pub seam: Option<Seam>,
     ask: Box<dyn Ask>,
     recovery: PathBuf,
     running: Option<std::fs::File>,
@@ -446,6 +462,8 @@ fn action(id: &str) -> Option<Act> {
         },
         "scale_1" => |a| a.view.scale = TRUE_SIZE,
         "curve_points" => |a| a.show.curve_points ^= true,
+        "display_seam_cut_lines" | "cut_piece" => |a| a.show.seams ^= true,
+        "line_seam" => |a| a.take_up(Tool::Seam, "Click a line to set its seam allowance"),
         "notches" => |a| a.show.notches ^= true,
         "title_block" => |a| a.show.titles ^= true,
         "grid" => |a| a.show.grid ^= true,
@@ -520,7 +538,7 @@ impl App {
             tool: Tool::Select,
             view: View { center: Pt::new(0.0, 0.0), scale: 1.0 },
             desk: Rect::from_min_size(pos2(0.0, 0.0), vec2(800.0, 600.0)),
-            show: Show { curve_points: false, notches: true, titles: true, grid: false, ruler: false, layer_colors: false },
+            show: Show { curve_points: false, notches: true, titles: true, grid: false, ruler: false, layer_colors: false, seams: true },
             bars: Bars::default(),
             unit: Unit::Mm,
             names_not_icons: false,
@@ -533,6 +551,8 @@ impl App {
             curve: Vec::new(),
             mdl_offered: mdl_file::OFFERED,
             updates: updater::Updater::new("modaros.exe"),
+            assistant: Assistant::default(),
+            seam: None,
             rename: None,
             picked: None,
             drag: None,
@@ -620,6 +640,7 @@ impl App {
         Some(match id {
             "curve_points" => self.show.curve_points,
             "notches" => self.show.notches,
+            "display_seam_cut_lines" | "cut_piece" => self.show.seams,
             "title_block" => self.show.titles,
             "grid" => self.show.grid,
             "nest" => self.nest_on,
@@ -950,6 +971,8 @@ impl App {
                 self.tool = Tool::Arrange(None);
             }
             Tool::ZoomBox => {}
+            Tool::Seam => self.pick_seam(at, on),
+            Tool::Compare => self.pick_side(at, on),
             Tool::Reshape => {
                 self.pick(at, on);
             }
@@ -1057,6 +1080,78 @@ impl App {
                 };
             }
             _ => {}
+        }
+    }
+
+    /// Reads the seam allowance of the clicked line.
+    fn pick_seam(&mut self, at: Pt, on: Option<Id>) {
+        self.seam = None;
+        let Some((sheet, here)) = self.here(at, on) else { return };
+        match self.pattern().seam_at(sheet, here, 8.0 / self.view.scale) {
+            Ok((d, f)) => {
+                let one = self.unit.read("1").unwrap_or(1.0);
+                self.seam = Some(Seam { sheet, at: here, wide: [d, f].map(|w| format!("{}", (w / one * 1000.0).round() / 1000.0)) });
+                self.help = "Type the width at the start and at the end of the line, then press Apply".into();
+            }
+            Err(e) => self.help = e,
+        }
+    }
+
+    pub fn apply_seam(&mut self) {
+        let Some(s) = &self.seam else { return };
+        let (Some(d), Some(f)) = (self.unit.read(&s.wide[0]), self.unit.read(&s.wide[1])) else {
+            self.help = "Type a number, for example 10".into();
+            return;
+        };
+        let (sheet, at, reach) = (s.sheet, s.at, 8.0 / self.view.scale);
+        self.reshape("Line Seam", |p, unit| p.set_seam(sheet, at, reach, (d, f)).map(|()| format!("Seam allowance: {} to {}", unit.show(d), unit.show(f))));
+    }
+
+    /// The clicked sheet, made current, and the place on it.
+    fn here(&mut self, at: Pt, on: Option<Id>) -> Option<(Id, Pt)> {
+        let sheet = on?;
+        self.set_current(sheet);
+        Some((sheet, self.pattern().sheet(sheet)?.from_desk(at)))
+    }
+
+    /// Lets the user choose two sides that will be sewn together.
+    pub fn compare_sides(&mut self) {
+        self.take_up(Tool::Compare, "Click a side, then the side it is sewn to");
+    }
+
+    fn pick_side(&mut self, at: Pt, on: Option<Id>) {
+        let Some((sheet, here)) = self.here(at, on) else { return };
+        let reach = 8.0 / self.view.scale;
+        let Some(side) = self.pattern().sheet(sheet).and_then(|s| assistant::side_near(s, here, reach)) else {
+            self.help = "No line here. Click on a side of a piece".into();
+            return;
+        };
+        self.help = match self.assistant.first.take() {
+            Some(first) => {
+                self.assistant.fit = assistant::compare(self.history.now(), [first, side], self.assistant.sizes.as_deref());
+                "Click another side to compare again. Esc stops"
+            }
+            None => {
+                (self.assistant.first, self.assistant.fit) = (Some(side), None);
+                "Now click the side it is sewn to"
+            }
+        }
+        .into();
+    }
+
+    /// Brings a sheet, or a place on it, into view and marks the place.
+    pub fn show_place(&mut self, sheet: Id, at: Option<Pt>) {
+        if self.only.as_ref().is_some_and(|o| !o.contains(&sheet)) {
+            self.only = None;
+        }
+        self.set_current(sheet);
+        self.assistant.mark = at.map(|p| (sheet, p));
+        let Some(s) = self.pattern().sheet(sheet) else { return };
+        let (all, spot) = (s.placed(), at.map(|p| s.to_desk(p)));
+        self.view.fit(all, self.desk);
+        if let Some(p) = spot {
+            self.view.center = p;
+            self.view.scale *= 2.0;
         }
     }
 
@@ -1210,6 +1305,8 @@ impl App {
     /// Esc: puts the tool away.
     pub fn stop_tool(&mut self) {
         self.curve.clear();
+        self.seam = None;
+        (self.assistant.first, self.assistant.fit) = (None, None);
         self.table = None;
         self.picked = None;
         self.drag = None;

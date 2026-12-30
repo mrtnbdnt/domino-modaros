@@ -1,0 +1,110 @@
+//! Cut lines around a square piece of 100 x 50 mm, and setting the width of an allowance.
+use modaros::{geom::Pt, import, mdl_geom::Outline, model::Pattern, seam::Corner};
+mod common;
+use common::*;
+
+fn square_piece(wide: [f64; 4], corner: Corner, clockwise: bool) -> Outline {
+    let mut p = [(0., 0.), (100., 0.), (100., 50.), (0., 50.)].map(|(x, y)| Pt::new(x, y)).to_vec();
+    if clockwise {
+        p.reverse();
+    }
+    let sides = (0..4).map(|i| vec![p[i], p[(i + 1) % 4]]).collect();
+    // Only the corner where the second side starts is special.
+    Outline { sides, seams: wide.map(|w| (w, w)).to_vec(), corners: vec![Corner::Meet, corner, Corner::Meet, Corner::Meet], moved: 0., gap: 0. }
+}
+
+fn has(o: &Outline, want: &[(f64, f64)]) {
+    let all: Vec<Pt> = o.cut().concat();
+    for &(x, y) in want {
+        assert!(all.iter().any(|p| p.dist(Pt::new(x, y)) < 1e-6), "{x}, {y} is not in {all:?}");
+    }
+}
+
+#[test]
+fn cut_lines_run_on_until_they_meet_on_either_way_round() {
+    has(&square_piece([10., 20., 10., 10.], Corner::Meet, false), &[(120., -10.), (120., 60.), (-10., 60.), (-10., -10.)]);
+    has(&square_piece([10.; 4], Corner::Meet, true), &[(110., -10.), (110., 60.), (-10., 60.), (-10., -10.)]);
+}
+
+#[test]
+fn a_square_corner_goes_straight_out_from_where_the_sewing_line_meets_the_cut() {
+    // Anticlockwise: the right side runs on down to the cut line of the bottom, and from there straight out.
+    let o = square_piece([10., 20., 10., 10.], Corner::Square(true), false);
+    has(&o, &[(100., -10.), (120., -10.)]);
+    has(&square_piece([10., 20., 10., 10.], Corner::Step(0., 0.), false), &[(100., -10.), (120., 0.)]);
+}
+
+#[test]
+fn a_step_can_stand_before_the_corner() {
+    has(&square_piece([10., 20., 10., 10.], Corner::Step(5., -5.), false), &[(95., -10.), (120., -5.)]);
+}
+
+#[test]
+fn a_mirrored_corner_covers_the_piece_when_it_is_folded_back() {
+    // A leaning side: folded over the bottom hem, the allowance must follow the side.
+    let p = [(0., 0.), (100., 0.), (120., 50.), (0., 50.)].map(|(x, y)| Pt::new(x, y));
+    let sides = (0..4).map(|i| vec![p[i], p[(i + 1) % 4]]).collect();
+    let o = Outline { sides, seams: vec![(30., 30.), (10., 10.), (10., 10.), (10., 10.)], corners: vec![Corner::Meet, Corner::Mirror(false), Corner::Meet, Corner::Meet], moved: 0., gap: 0. };
+    let edge = 10. * (1f64 + 0.4 * 0.4).sqrt();
+    // On the fold, and 30 mm below it as far out as 30 mm above it.
+    has(&o, &[(100. + edge, 0.), (100. + edge + 12., -30.)]);
+}
+
+#[test]
+fn sides_that_run_on_with_another_width_step_across() {
+    // The second side leaves the first at under 2 degrees, so their cut lines meet over 300 mm away.
+    let p = [(0., 0.), (100., 0.), (200., 3.), (200., 80.), (0., 80.)].map(|(x, y)| Pt::new(x, y));
+    let sides = (0..5).map(|i| vec![p[i], p[(i + 1) % 5]]).collect();
+    let o = Outline { sides, seams: vec![(0., 0.), (10., 10.), (10., 10.), (10., 10.), (10., 10.)], corners: vec![Corner::Meet; 5], moved: 0., gap: 0. };
+    assert!(o.cut().concat().iter().all(|q| q.x < 230. && q.y > -11.), "{:?}", o.cut());
+}
+
+#[test]
+fn names_of_corners_are_read() {
+    assert_eq!(Corner::read("COIN_DEFAUT"), Corner::Meet);
+    assert_eq!(Corner::read("COIN_PERP_TRIGO"), Corner::Square(true));
+    assert_eq!(Corner::read("COIN_SYM_ATRIGO"), Corner::Mirror(false));
+    assert_eq!(Corner::read("COIN_DECROCHE"), Corner::Step(0., 0.));
+    assert_eq!(Corner::read("COIN_DECROCHE_10.000000_-10.000000"), Corner::Step(10., -10.));
+    assert_eq!(Corner::read("something new"), Corner::Meet);
+}
+
+/// A square piece whose bottom has an allowance of 10 mm that its top shares.
+fn model() -> Pattern {
+    let mut m = square();
+    let g = m.rec("Geom", &[("Mod", I(1))]);
+    let p = [(0., 0.), (100., 0.), (100., 50.), (0., 50.)].map(|(x, y)| m.pt(g, x, y));
+    let w = m.rec("VCout", &[("d", F(10.)), ("f", F(10.))]);
+    let mut line = |a: usize, b: usize, w: i32| {
+        let sc = m.rec("Sc", &[("Lieu", L(&[p[a], p[b]])), ("car", N(&[1, 1]))]);
+        m.rec("Crb", &[("Geom", I(g)), ("Sc", I(sc)), ("VCout", I(w)), ("m", S("base"))])
+    };
+    let l = [line(0, 1, w), line(1, 2, 0), line(2, 3, w), line(3, 0, 0)];
+    let pc = m.rec("Piec", &[("Geom", I(g)), ("m", S("base"))]);
+    let c = m.rec("Cont", &[("Piec", I(pc)), ("ferme", I(1))]);
+    for i in 0..4 {
+        m.rec("Mrg", &[("Cont", I(c)), ("VCout", I(0)), ("Vther", I(0)), ("d", I(0)), ("f", I(l[i])), ("ld", I(p[i])), ("lf", I(p[(i + 1) % 4])), ("od", S("COIN_DEFAUT"))]);
+    }
+    import::read(m.b, "m").unwrap()
+}
+
+#[test]
+fn setting_one_line_leaves_the_line_that_shared_its_width() {
+    let mut p = model();
+    let id = p.sheets.iter().find(|s| s.piece.as_ref().is_some_and(|q| !q.cut.is_empty())).unwrap().id;
+    let low = |p: &Pattern| {
+        let q = p.sheet(id).unwrap().piece.clone().unwrap();
+        let y: Vec<f64> = q.cut.concat().iter().map(|p| p.y).collect();
+        (y.iter().copied().fold(f64::MAX, f64::min), y.iter().copied().fold(f64::MIN, f64::max))
+    };
+    assert_eq!(low(&p), (-10., 60.));
+    assert_eq!(p.seam_at(id, Pt::new(50., 0.), 1.), Ok((10., 10.)));
+    p.set_seam(id, Pt::new(50., 0.), 1., (25., 25.)).unwrap();
+    assert_eq!(low(&p), (-25., 60.));
+    // A line without one gets its own.
+    p.set_seam(id, Pt::new(100., 25.), 1., (15., 15.)).unwrap();
+    assert_eq!(p.seam_at(id, Pt::new(100., 25.), 1.), Ok((15., 15.)));
+    assert_eq!(p.seam_at(id, Pt::new(0., 25.), 1.), Ok((0., 0.)));
+    assert!(p.set_seam(id, Pt::new(100., 25.), 1., (9000., 0.)).is_err());
+    assert!(p.set_seam(id, Pt::new(50., 25.), 1., (10., 10.)).is_err(), "no line there");
+}

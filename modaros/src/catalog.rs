@@ -73,6 +73,8 @@ const READY: &[&str] = &[
     "straight", "semi_circular", "notches_notch",
     // F3
     "reshape", "insert_point", "deletion",
+    // Seam allowance
+    "display_seam_cut_lines", "cut_piece", "line_seam",
     // F6
     "control", "nest", "equate",
     // Buttons under the tool column

@@ -3,6 +3,7 @@
 mod bars;
 mod deck;
 mod desk;
+pub mod helper;
 mod menus;
 
 use crate::app::{shortcut_hit, App};
@@ -54,6 +55,7 @@ impl eframe::App for App {
             chosen = Some(c);
         }
         bars::windows(self, ctx);
+        helper::show(self, ctx);
         self.updates.show(ctx);
         if let Some(id) = chosen {
             self.run(&id);

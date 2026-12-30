@@ -61,6 +61,8 @@ pub fn show(app: &mut App, ui: &mut Ui, z: &Zones) -> Chosen {
             Tool::Notch => "notches_notch",
             Tool::Straight(_) => "straight",
             Tool::Curve => "semi_circular",
+            Tool::Seam => "line_seam",
+            Tool::Compare => "assistant",
             _ => "hand",
         };
         glyph::paint(&p, z.active.shrink(6.0), icon);
@@ -183,6 +185,24 @@ pub fn windows(app: &mut App, ctx: &egui::Context) {
         });
         if ok {
             app.move_typed();
+        }
+    }
+    if let Some(mut s) = app.seam.take() {
+        let (mut ok, unit) = (false, app.unit.name());
+        egui::Window::new("Line Seam").collapsible(false).resizable(false).anchor(Align2::LEFT_TOP, app.desk.left_top().to_vec2() + egui::vec2(8.0, 8.0)).show(ctx, |ui| {
+            ui.horizontal(|ui| {
+                for (n, name) in ["Start", "End"].into_iter().enumerate() {
+                    ui.label(name);
+                    let t = ui.add(egui::TextEdit::singleline(&mut s.wide[n]).desired_width(60.0));
+                    ok |= t.lost_focus() && enter;
+                }
+                ui.label(unit);
+                ok |= ui.button("Apply").clicked();
+            });
+        });
+        app.seam = Some(s);
+        if ok {
+            app.apply_seam();
         }
     }
     if app.about {

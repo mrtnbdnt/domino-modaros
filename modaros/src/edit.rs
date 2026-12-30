@@ -85,6 +85,7 @@ impl Pattern {
             let old = &mut self.sheets[n];
             let low = old.bounds().min;
             old.objects = objects;
+            old.piece = sheet.piece;
             // The rest of the drawing stays where it is on the desk.
             old.at = old.at + (old.bounds().min - low);
         }
@@ -115,6 +116,18 @@ impl Pattern {
                 o.rec = n.rec;
                 o.shape = n.shape;
             }
+        }
+    }
+
+    /// Works the outlines of the pieces out again; they are not saved with the pattern.
+    pub fn read_pieces(&mut self) {
+        if !self.is_model() {
+            return;
+        }
+        let Some(fresh) = self.source.as_ref().and_then(|s| import::read(s.bytes.to_vec(), "").ok()) else { return };
+        let mut by: HashMap<i64, PieceLine> = fresh.sheets.into_iter().filter_map(|s| Some((s.from?, s.piece?))).collect();
+        for s in &mut self.sheets {
+            s.piece = s.from.and_then(|k| by.remove(&k));
         }
     }
 

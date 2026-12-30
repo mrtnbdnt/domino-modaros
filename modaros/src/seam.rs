@@ -1,0 +1,217 @@
+//! The cut line of a piece: its outline with the seam allowance added.
+
+use crate::geom::Pt;
+use crate::mdl_geom::{Curve, Outline};
+use crate::model::{Id, Pattern};
+use crate::store::Store;
+
+/// How the allowance is cut at a corner of the piece.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Corner {
+    /// Both cut lines run on until they meet.
+    #[default]
+    Meet,
+    /// One sewing line runs on to the cut line of the other side, and from there the cut goes straight out.
+    /// `true`: the line of the side that ends at the corner; `false`: of the side that starts there.
+    Square(bool),
+    /// The allowance of one side fits on the piece when it is folded back along its sewing line. `true` and `false`
+    /// as for `Square`.
+    Mirror(bool),
+    /// Cut off across the corner. Not measured yet, so it is drawn like `Meet`.
+    Across(Option<bool>),
+    /// Both allowances end square to the outline: this far before the corner, and this far after it.
+    Step(f64, f64),
+}
+
+impl Corner {
+    /// Reads the name of the corner in a model. The sides are named as for an outline that runs clockwise.
+    pub fn read(name: &str) -> Corner {
+        let anticlockwise = !name.contains("ATRIGO");
+        match name.trim() {
+            n if n.starts_with("COIN_PERP") => Corner::Square(anticlockwise),
+            n if n.starts_with("COIN_SYM") => Corner::Mirror(anticlockwise),
+            "COIN_BIS" => Corner::Across(None),
+            n if n.starts_with("COIN_BIS") => Corner::Across(Some(anticlockwise)),
+            n if n.starts_with("COIN_DECROCHE") => {
+                let mut by = n.split('_').skip(2).map(|v| v.parse().unwrap_or(0.0));
+                Corner::Step(by.next().unwrap_or(0.0), by.next().unwrap_or(0.0))
+            }
+            _ => Corner::Meet,
+        }
+    }
+}
+
+/// Twice the area; positive when the points run anticlockwise.
+fn turn(p: impl Iterator<Item = Pt> + Clone) -> f64 {
+    p.clone().zip(p.cycle().skip(1)).map(|(a, b)| a.x * b.y - a.y * b.x).sum()
+}
+
+/// Shorter pieces of an outline than this, in mm, have no direction of their own.
+const SPECK: f64 = 0.02;
+
+/// A corner of the cut line is at most this many times as far out as the allowance is wide.
+const FARTHEST: f64 = 10.0;
+
+/// How a corner joins the cut lines: where the one before ends, points in between, where the next starts.
+type Join = (Pt, Vec<Pt>, Pt);
+
+fn nearest(l: Vec<Pt>, to: Pt) -> Option<Pt> {
+    l.into_iter().min_by(|p, q| p.dist(to).total_cmp(&q.dist(to)))
+}
+
+/// Where the straight line from `c` in direction `d` first meets a line.
+fn ahead(c: Pt, d: Pt, line: &Curve) -> Option<Pt> {
+    let ray = Curve { path: vec![c, c + d], ..Default::default() };
+    nearest(ray.crossings(line).into_iter().filter(|q| (q.x - c.x) * d.x + (q.y - c.y) * d.y > 1e-6).collect(), c)
+}
+
+fn unit(a: Pt, b: Pt) -> Pt {
+    let d = a.dist(b).max(1e-12);
+    Pt::new((b.x - a.x) / d, (b.y - a.y) / d)
+}
+
+/// `before` ends and `after` starts at the corner `c`; both are cut lines. `ends` and `starts` are the directions of
+/// the sewing lines there, `out` the side the allowance is on (1 = left), `wide` its widths.
+fn join(kind: Corner, c: Pt, before: &Curve, after: &Curve, [ends, starts]: [Pt; 2], out: f64, wide: (f64, f64)) -> Option<Join> {
+    let (a, b) = (*before.path.last()?, *after.path.first()?);
+    if let Corner::Step(x, y) = kind {
+        return Some((before.at_dir(before.len() - x).0, vec![], after.at_dir(y).0));
+    }
+    // The outline runs on without a corner.
+    if a.dist(b) < 0.1 {
+        return Some((a, vec![], b));
+    }
+    let outwards = |q: Pt, d: Pt, w: f64| Pt::new(q.x - d.y * out * w, q.y + d.x * out * w);
+    let back = Pt::new(-starts.x, -starts.y);
+    let flip = |l: &Curve, d: Pt| {
+        let one = |p: &Pt| {
+            let (v, t) = (*p - c, (p.x - c.x) * d.x + (p.y - c.y) * d.y);
+            Pt::new(c.x + 2.0 * t * d.x - v.x, c.y + 2.0 * t * d.y - v.y)
+        };
+        Curve { path: l.path.iter().map(one).collect(), ..Default::default() }
+    };
+    let special = match kind {
+        Corner::Square(true) => ahead(c, ends, after).map(|e| (outwards(e, ends, wide.0), vec![], e)),
+        Corner::Square(false) => ahead(c, back, before).map(|e| (e, vec![], outwards(e, starts, wide.1))),
+        Corner::Mirror(true) => ahead(c, ends, after).and_then(|e| {
+            let l = flip(after, ends);
+            let q = nearest(l.crossings(before), e)?;
+            let mut v = l.between(e, q);
+            v.reverse();
+            Some((q, v, e))
+        }),
+        Corner::Mirror(false) => ahead(c, back, before).and_then(|e| {
+            let mut l = flip(before, starts);
+            l.path.reverse();
+            let q = nearest(l.crossings(after), e)?;
+            Some((e, l.between(e, q), q))
+        }),
+        _ => None,
+    };
+    // Where the sides run on almost straight with different widths, the lines meet far away or not at all; then the
+    // cut steps across. That is our own choice, no model with it was exported from Modaris yet.
+    let far = FARTHEST * wide.0.abs().max(wide.1.abs());
+    special.or_else(|| nearest(before.crossings(after), c).filter(|q| q.dist(c) <= far).map(|q| (q, vec![], q))).or(Some((a, vec![], b)))
+}
+
+impl Outline {
+    pub fn has_seam(&self) -> bool {
+        self.seams.iter().any(|w| w.0.abs() > 1e-9 || w.1.abs() > 1e-9)
+    }
+
+    /// The cut line, one part for each side that has any length.
+    pub fn cut(&self) -> Vec<Vec<Pt>> {
+        let mut sides: Vec<(Vec<Pt>, (f64, f64), Corner)> = Vec::new();
+        for ((s, w), c) in self.sides.iter().zip(&self.seams).zip(&self.corners) {
+            // Specks point anywhere, and the cut line would follow them.
+            let mut p: Vec<Pt> = vec![s[0]];
+            p.extend(s[1..].iter().filter(|q| q.dist(s[0]) > SPECK && q.dist(s[s.len() - 1]) > SPECK));
+            p.push(s[s.len() - 1]);
+            if s[0].dist(s[s.len() - 1]) > SPECK || p.len() > 3 {
+                sides.push((p, *w, *c));
+            }
+        }
+        let all: Vec<Pt> = sides.iter().flat_map(|s| &s.0[..s.0.len() - 1]).copied().collect();
+        let anticlockwise = turn(all.iter().copied()) > 0.0;
+        // `parallel` counts to the left as positive.
+        let out = if anticlockwise { -1.0 } else { 1.0 };
+        let n = sides.len();
+        let lines: Vec<Curve> = sides.iter().map(|(s, w, _)| Curve { path: s.clone(), ..Default::default() }.parallel(out * w.0, out * w.1)).collect();
+        let joins: Vec<Join> = (0..n)
+            .map(|i| {
+                let k = (i + n - 1) % n;
+                let (prev, this) = (&sides[k].0, &sides[i].0);
+                let (ends, starts) = (unit(prev[prev.len() - 2], prev[prev.len() - 1]), unit(this[0], this[1]));
+                let kind = match sides[i].2 {
+                    Corner::Square(b) => Corner::Square(b != anticlockwise),
+                    Corner::Mirror(b) => Corner::Mirror(b != anticlockwise),
+                    c => c,
+                };
+                let c = this[0];
+                join(kind, c, &lines[k], &lines[i], [ends, starts], out, (sides[k].1 .1, sides[i].1 .0)).unwrap_or((c, vec![], c))
+            })
+            .collect();
+        (0..n)
+            .map(|i| {
+                let (start, end) = (&joins[i], &joins[(i + 1) % n]);
+                let mut v = lines[i].between(start.2, end.0);
+                v.extend(&end.1);
+                v.push(end.2);
+                v.dedup_by(|a, b| a.dist(*b) < 1e-6);
+                v
+            })
+            .collect()
+    }
+}
+
+/// Wider than this, in mm, is a typing mistake.
+const WIDEST: f64 = 500.0;
+
+fn widths(s: &Store, holder: i64) -> Option<(f64, f64)> {
+    let w = s.int(holder, "VCout");
+    (w > 0).then(|| (s.float(w, "d").unwrap_or(0.0), s.float(w, "f").unwrap_or(0.0)))
+}
+
+/// Gives a line its own widths. Widths that other lines share stay as they are for those.
+fn set_widths(s: &mut Store, line: i64, wide: (f64, f64)) -> Result<(), String> {
+    if !s.has(line, "VCout") {
+        return Err("This kind of line cannot have a seam allowance".into());
+    }
+    let mut line = line;
+    let mut w = s.int(line, "VCout");
+    if w <= 0 || s.users(w).iter().filter(|u| s.kind(u.0) != "NId").count() > 1 {
+        let like = s.of_kind("VCout").into_iter().filter(|&k| k < line).next_back().ok_or("This model has no seam allowance that a new one can be made like. Set one in Modaris first")?;
+        let was = s.was(line);
+        w = s.add_like(like, line)?;
+        line = s.now(was).ok_or("The line is gone")?;
+        s.set_int(line, "VCout", w)?;
+    }
+    s.set_float(w, "d", wide.0)?;
+    s.set_float(w, "f", wide.1)
+}
+
+impl Pattern {
+    /// The record of the line at a place on a sheet.
+    fn seam_line(&self, sheet: Id, at: Pt, reach: f64) -> Result<i64, String> {
+        if self.sheet(sheet).is_none_or(|s| s.from.is_none()) {
+            return Err("Seam allowances are only possible on sheets of an opened .MDL for now".into());
+        }
+        let o = self.line_near(sheet, at, reach).ok_or("No line here. Click on a line")?;
+        o.rec.ok_or_else(|| "Click the line on the sheet this outline comes from".into())
+    }
+
+    /// Width of the seam allowance at the start and end of the line at a place.
+    pub fn seam_at(&self, sheet: Id, at: Pt, reach: f64) -> Result<(f64, f64), String> {
+        let k = self.seam_line(sheet, at, reach)?;
+        let s = Store::parse(&self.source.as_ref().ok_or("This sheet has no model behind it")?.bytes)?;
+        Ok(widths(&s, k).unwrap_or((0.0, 0.0)))
+    }
+
+    pub fn set_seam(&mut self, sheet: Id, at: Pt, reach: f64, wide: (f64, f64)) -> Result<(), String> {
+        if [wide.0, wide.1].iter().any(|w| !w.is_finite() || w.abs() > WIDEST) {
+            return Err(format!("A seam allowance can be at most {WIDEST:.0} mm wide"));
+        }
+        let k = self.seam_line(sheet, at, reach)?;
+        self.edit_model(|s| set_widths(s, k, wide))
+    }
+}

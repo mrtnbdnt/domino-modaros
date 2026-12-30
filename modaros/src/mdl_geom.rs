@@ -17,6 +17,7 @@
 use crate::geom::Pt;
 use crate::mdl::{arcs, interp, Model, Obj};
 use crate::model::{LinePt, Shape};
+use crate::seam::Corner;
 use std::cell::RefCell;
 use std::collections::HashMap;
 
@@ -33,7 +34,7 @@ pub struct Curve {
 }
 
 impl Curve {
-    fn len(&self) -> f64 {
+    pub(crate) fn len(&self) -> f64 {
         self.path.windows(2).map(|w| w[0].dist(w[1])).sum()
     }
 
@@ -211,7 +212,7 @@ impl Curve {
         self.number(k as f64 + if b > a { (f - a) / (b - a) } else { 0.0 })
     }
 
-    fn crossings(&self, o: &Curve) -> Vec<Pt> {
+    pub(crate) fn crossings(&self, o: &Curve) -> Vec<Pt> {
         // Both curves are carried on past their ends, because linked lines may stop short.
         let ext = |c: &Curve| {
             let l = c.len();
@@ -294,6 +295,10 @@ const MAX_SHIFT: f64 = 500.0;
 
 pub struct Outline {
     pub sides: Vec<Vec<Pt>>,
+    /// Seam allowance of each side: its width at the start and at the end, in mm.
+    pub seams: Vec<(f64, f64)>,
+    /// How the allowance is cut where each side starts.
+    pub corners: Vec<Corner>,
     /// Furthest a corner was moved onto the crossing of its two sides.
     pub moved: f64,
     /// Largest distance left between a corner and its line; 0 when everything joins.
@@ -666,6 +671,8 @@ impl<'a> Resolver<'a> {
             let s = sides[k];
             curves.push(self.curve(if s.int("f") > 0 { s.int("f") } else { s.int("d") })?);
         }
+        let seams = order.iter().map(|&k| self.seam(sides[k])).collect();
+        let kinds = order.iter().map(|&k| self.corner(sides[k])).collect();
         let n = order.len();
         let (mut corners, mut moved, mut gap) = (Vec::new(), 0.0f64, 0.0f64);
         for (i, &k) in order.iter().enumerate() {
@@ -694,7 +701,23 @@ impl<'a> Resolver<'a> {
         if parts.iter().map(|p| p.len() - 1).sum::<usize>() < 3 {
             return Err("the outline has fewer than 3 points".into());
         }
-        Ok(Outline { sides: parts, moved, gap })
+        Ok(Outline { sides: parts, seams, corners: kinds, moved, gap })
+    }
+
+    /// Width of the seam allowance along a side. The side can have one of its own; otherwise its line has it.
+    fn seam(&self, side: &Obj) -> (f64, f64) {
+        let line = self.m.obj(side.int("f")).map_or(0, |c| c.int("VCout"));
+        let width = |w: i64| self.m.obj(w).map_or((0.0, 0.0), |w| (w.float("d").unwrap_or(0.0), w.float("f").unwrap_or(0.0)));
+        let w = width(if side.int("VCout") > 0 { side.int("VCout") } else { line });
+        // How much narrower the allowance is on this piece, as for fusing.
+        let less = width(side.int("Vther"));
+        (w.0 - less.0, w.1 - less.1)
+    }
+
+    /// The corner where a side starts. Newer models give its full name, with sizes, in `nod`.
+    fn corner(&self, side: &Obj) -> Corner {
+        let name = |f: &str| self.m.sym(side.int(f)).trim();
+        Corner::read(if name("nod").is_empty() { name("od") } else { name("nod") })
     }
 
     pub fn shape_of_curve(&self, k: i64) -> R<Shape> {

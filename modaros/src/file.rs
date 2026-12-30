@@ -96,6 +96,7 @@ pub fn parse(b: &[u8]) -> Result<Pattern, String> {
     }
     let mut p = serde_json::from_slice::<Body>(b).map(|b| b.pattern).map_err(bad)?;
     p.relink();
+    p.read_pieces();
     Ok(p)
 }
 

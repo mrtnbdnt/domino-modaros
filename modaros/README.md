@@ -21,6 +21,11 @@ together with Domino-Marker Making.
 - **Straight** (`F1`, then `0`): click the two ends of a line. Click a point to join the line to it.
 - **Curve** (`F1`, then `Shift+S`): click the points, then double-click or press Enter to finish. Esc drops the curve.
 - **Notch** (`F2`, then `c`): click on a line. The notch points into the piece.
+- **Seam allowance**: the cut line is drawn around every piece (`Alt+F9` hides it). **Line Seam** (`F4`, then `Shift+U`):
+  click a line and type its width.
+- **Assistant**: the round button at the bottom right. It checks for lines that almost meet, outlines that do not
+  close, sizes that grow the wrong way, and pieces without a grain line or seam allowance. **Do two sides fit?**
+  compares two sides that will be sewn together, in every size. It never changes your pattern.
 - **Nest** (`F9`): all sizes on top of each other, or one of them.
 - **Control** (`Ctrl+G`), then click a point: a table of how far it moves in each size. Type new numbers and press
   Apply. The base size stays as it is.
@@ -33,11 +38,16 @@ The other line, piece, grading and measuring tools are in their places but answe
 A pattern that did not start as an `.MDL` (new, or from a DXF) can only be saved as `.mdro`. New sheets, new layers and
 new sheet names do not fit in the `.MDL` yet; Modaros tells you when it leaves something out.
 
+Pieces cannot be cut out of a drawing yet. Seam allowances can only be set on models opened from an `.MDL`.
+
 ## How well it matches Modaris
 
 We exported eight models, and changed copies of six of them, from Modaris V8R1 and compared the outline of every piece
 in every size. Unchanged models matched within 0.6 mm. Changed models matched within 1.1 mm, except next to a very
 sharp bend in a line that has a parallel copy (up to 2.4 mm in one test). Look at every size before you cut.
+
+Cut lines were compared on 83 pieces in two sizes each: 145 of 166 matched within 0.4 mm. Most others differed by up
+to 4 mm at a corner. One piece, with a folded hem, differed by 100 mm, so compare folded hems with Modaris.
 
 Newer versions of Modaris (seen with V8R1) save `.MDL` files in a protected form that Modaros and Domino do not open.
 

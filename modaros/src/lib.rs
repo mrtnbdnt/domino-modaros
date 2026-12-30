@@ -1,5 +1,6 @@
 //! Modaros: garment pattern making.
 pub mod app;
+pub mod assistant;
 pub mod catalog;
 pub mod draw;
 pub mod dxf;
@@ -14,6 +15,7 @@ pub mod mdl;
 pub mod mdl_file;
 pub mod mdl_geom;
 pub mod model;
+pub mod seam;
 pub mod store;
 pub mod theme;
 pub mod ui;

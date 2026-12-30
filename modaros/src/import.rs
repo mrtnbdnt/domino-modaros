@@ -171,10 +171,18 @@ fn from_mdl(b: Vec<u8>, name: &str, size: Option<Step>) -> Result<Pattern, Strin
                     if o.gap > 0.0 {
                         gaps.push(format!("{title} ({:.1} mm)", o.gap));
                     }
+                    let cut = if o.has_seam() { o.cut() } else { Vec::new() };
+                    let piece = Some(PieceLine { sides: o.sides.clone(), cut });
                     if one {
+                        if let Some(s) = i.p.sheet_mut(sheet) {
+                            s.piece = piece;
+                        }
                         continue;
                     }
                     let s = i.p.add_sheet(&title);
+                    if let Some(s) = i.p.sheet_mut(s) {
+                        s.piece = piece;
+                    }
                     i.link(s, pc);
                     let layers = i.layers_of(pc);
                     i.put(s, &layers, Shape::Line { pts: o.points(), closed: true }, None);
@@ -205,7 +213,7 @@ fn from_mdl(b: Vec<u8>, name: &str, size: Option<Step>) -> Result<Pattern, Strin
     }
     for (kinds, text) in [
         (&["Loi"][..], "Grading: press F9 to see all sizes"),
-        (&["VCout", "Fini", "Dec"], "Seam allowances: kept, not shown yet"),
+        (&["Fini", "Dec"], "Cut lines drawn by hand: kept, not shown yet"),
         (&["ArtP", "Var"], "Variants: kept, not editable yet"),
         (&["Mes", "Cit", "Bar", "Ligne", "Ev"], "Measurements: kept, not shown yet"),
         (&["Pli", "Deplie"], "Pleats and folds: kept, not shown yet"),

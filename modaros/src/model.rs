@@ -42,6 +42,17 @@ pub struct Sheet {
     /// The record in the model file this sheet is drawn from. `None` for a sheet that stands on its own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub from: Option<i64>,
+    /// The piece on this sheet. It is worked out from the model and not saved.
+    #[serde(skip)]
+    pub piece: Option<PieceLine>,
+}
+
+/// The outline of a piece, side by side.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct PieceLine {
+    pub sides: Vec<Vec<Pt>>,
+    /// The outline with the seam allowance, one part for each side. Empty without any allowance.
+    pub cut: Vec<Vec<Pt>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -112,7 +123,7 @@ impl Shape {
 impl Sheet {
     /// Extent of the contents in the sheet's own coordinates, with a margin.
     pub fn bounds(&self) -> BBox {
-        let pts: Vec<Pt> = self.objects.iter().flat_map(|o| o.shape.points()).collect();
+        let pts: Vec<Pt> = self.objects.iter().flat_map(|o| o.shape.points()).chain(self.piece.iter().flat_map(|p| p.cut.iter().flatten().copied())).collect();
         if pts.is_empty() {
             return BBox { min: Pt::new(0.0, 0.0), max: Pt::new(EMPTY, EMPTY) };
         }
@@ -129,6 +140,7 @@ impl Sheet {
     /// Cuts the ties with the model file, so the sheet keeps what it shows now.
     pub(crate) fn detach(&mut self) {
         self.from = None;
+        self.piece = None;
         for o in &mut self.objects {
             o.rec = None;
             if let Shape::Line { pts, .. } = &mut o.shape {
@@ -175,7 +187,7 @@ impl Pattern {
     pub fn add_sheet(&mut self, name: &str) -> Id {
         let id = self.new_id();
         let at = Pt::new(self.free_x(), 0.0);
-        self.sheets.push(Sheet { id, name: name.into(), kind: SheetKind::Piece, at, objects: Vec::new(), from: None });
+        self.sheets.push(Sheet { id, name: name.into(), kind: SheetKind::Piece, at, objects: Vec::new(), from: None, piece: None });
         self.current = Some(id);
         id
     }
@@ -284,6 +296,11 @@ impl History {
 
     pub fn now(&self) -> &Pattern {
         &self.now
+    }
+
+    /// The pattern as it is now, to be looked at elsewhere.
+    pub fn shared(&self) -> Arc<Pattern> {
+        self.now.clone()
     }
 
     pub fn edit(&mut self, label: &str, f: impl FnOnce(&mut Pattern)) {

@@ -68,6 +68,8 @@ pub fn apply(ctx: &egui::Context) {
 /// The desk is plain and opaque, so that lines are easy to see.
 pub const DESK: Color32 = Color32::from_rgb(38, 50, 68);
 pub const SHEET: Color32 = Color32::from_rgb(24, 33, 48);
+/// The cut line around a piece.
+pub const SEAM: Color32 = Color32::from_rgb(120, 200, 150);
 pub const RED: Color32 = Color32::from_rgb(255, 92, 92);
 
 /// A pane of glass: a tint, a sheen on the upper half and a bright edge.

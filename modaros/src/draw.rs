@@ -473,7 +473,7 @@ impl Pattern {
     }
 
     /// The line nearest to `at` within `reach`. Of two that lie on each other, the one with points of its own.
-    fn line_near(&self, sheet: Id, at: Pt, reach: f64) -> Option<&Object> {
+    pub(crate) fn line_near(&self, sheet: Id, at: Pt, reach: f64) -> Option<&Object> {
         let near = self.seen(sheet).filter_map(|o| match &o.shape {
             Shape::Line { pts, closed } if pts.len() > 1 => {
                 let worked_out = pts.iter().all(|p| p.rec.is_none());
