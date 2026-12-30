@@ -6,7 +6,8 @@ together with Domino-Marker Making.
 ## What works
 
 - Open Modaris models (`.MDL`) and DXF-AAMA/ASTM patterns, and save them as Modaros patterns (`.mdro`).
-  The file you opened is never changed.
+- Save a model you opened from an `.MDL` as a new `.MDL` for Modaris: choose `.mdl` in the save window. The file is
+  read back and compared in every size before it is kept. The file you opened is never changed.
 - Sheets: new, copy, delete, rename, arrange, next, previous, show only some.
 - Zoom with the mouse wheel, `>`, `<`, or a box (`Enter`). Hold the middle button to move around.
 - Show or hide curve points, notches, title blocks, the grid and the scale. Lengths in mm, cm or inches.
@@ -27,9 +28,16 @@ together with Domino-Marker Making.
 
 ## Not ready yet
 
-The other line, piece, grading and measuring tools are in their places but answer "not ready
-yet". Saving as `.MDL` is built but switched off until files changed by Modaros have been tested in
-Modaris, so keep Modaris for finished work. The `.MDL` you open is never changed.
+The other line, piece, grading and measuring tools are in their places but answer "not ready yet".
+
+A pattern that did not start as an `.MDL` (new, or from a DXF) can only be saved as `.mdro`. New sheets, new layers and
+new sheet names do not fit in the `.MDL` yet; Modaros tells you when it leaves something out.
+
+## How well it matches Modaris
+
+We exported eight models, and changed copies of six of them, from Modaris V8R1 and compared the outline of every piece
+in every size. Unchanged models matched within 0.6 mm. Changed models matched within 1.1 mm, except next to a very
+sharp bend in a line that has a parallel copy (up to 2.4 mm in one test). Look at every size before you cut.
 
 Newer versions of Modaris (seen with V8R1) save `.MDL` files in a protected form that Modaros and Domino do not open.
 

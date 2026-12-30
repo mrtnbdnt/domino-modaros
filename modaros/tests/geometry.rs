@@ -80,18 +80,20 @@ fn a_bezier_keeps_its_base_shape_in_every_size() {
 }
 
 #[test]
-fn a_corner_kept_as_a_place_on_a_line_is_where_the_sides_cross() {
-    let mut m = square();
-    let p = [(0., 0.), (100., 0.), (100., -50.), (100., 50.), (0., 50.)].map(|(x, y)| m.pt(2, x, y));
-    let (bottom, right, top, left) = (m.line(2, &[p[0], p[1]]), m.line(2, &[p[2], p[3]]), m.line(2, &[p[3], p[4]]), m.line(2, &[p[4], p[0]]));
-    let corner = on_line(&mut m, bottom, 0.4);
-    let pc = m.rec("Piec", &[("Geom", I(2)), ("m", S("base"))]);
-    let c = m.rec("Cont", &[("Piec", I(pc)), ("ferme", I(1))]);
-    for (l, a, b) in [(bottom, p[0], corner), (right, corner, p[3]), (top, p[3], p[4]), (left, p[4], p[0])] {
-        m.rec("Mrg", &[("Cont", I(c)), ("d", I(0)), ("f", I(l)), ("ld", I(a)), ("lf", I(b))]);
+fn a_corner_is_where_the_sides_cross_however_far_that_is() {
+    for on_a_line in [true, false] {
+        let mut m = square();
+        let p = [(0., 0.), (100., 0.), (100., -50.), (100., 50.), (0., 50.)].map(|(x, y)| m.pt(2, x, y));
+        let (bottom, right, top, left) = (m.line(2, &[p[0], p[1]]), m.line(2, &[p[2], p[3]]), m.line(2, &[p[3], p[4]]), m.line(2, &[p[4], p[0]]));
+        let corner = if on_a_line { on_line(&mut m, bottom, 0.4) } else { m.pt(2, 40., 0.) };
+        let pc = m.rec("Piec", &[("Geom", I(2)), ("m", S("base"))]);
+        let c = m.rec("Cont", &[("Piec", I(pc)), ("ferme", I(1))]);
+        for (l, a, b) in [(bottom, p[0], corner), (right, corner, p[3]), (top, p[3], p[4]), (left, p[4], p[0])] {
+            m.rec("Mrg", &[("Cont", I(c)), ("d", I(0)), ("f", I(l)), ("ld", I(a)), ("lf", I(b))]);
+        }
+        let m = Model::parse(&m.b).unwrap();
+        let o = Resolver::new(&m).outline(pc as i64).unwrap();
+        assert!((o.moved - 60.).abs() < 1e-6, "on a line: {on_a_line}, moved {}", o.moved);
+        assert!(o.points().iter().any(|q| q.at.dist(Pt::new(100., 0.)) < 1e-6));
     }
-    let m = Model::parse(&m.b).unwrap();
-    let o = Resolver::new(&m).outline(pc as i64).unwrap();
-    assert!((o.moved - 60.).abs() < 1e-6, "moved {}", o.moved);
-    assert!(o.points().iter().any(|q| q.at.dist(Pt::new(100., 0.)) < 1e-6));
 }

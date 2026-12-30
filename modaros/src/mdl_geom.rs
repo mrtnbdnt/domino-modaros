@@ -289,10 +289,8 @@ impl Move {
 
 /// How close a corner must be to its lines, in mm.
 const ON_LINE: f64 = 0.05;
-/// A corner is never moved further than this onto the crossing of its lines.
-const MAX_SHIFT: f64 = 25.0;
-/// The same for a corner that is stored only as a place on a line. Modaris always takes the crossing for those.
-const MAX_SHIFT_ON_LINE: f64 = 500.0;
+/// A corner is never moved further than this onto the crossing of its lines. Modaris was seen to move one 29 mm.
+const MAX_SHIFT: f64 = 500.0;
 
 pub struct Outline {
     pub sides: Vec<Vec<Pt>>,
@@ -675,10 +673,8 @@ impl<'a> Resolver<'a> {
             let (before, after) = (&curves[(i + n - 1) % n], &curves[i]);
             let off = |q: Pt| before.locate(q).1.max(after.locate(q).1);
             // A stored corner can lag behind its lines; the corner is then where they cross.
-            let on_line = self.m.obj(sides[k].int("ld")).is_some_and(|o| o.int("Crb") > 0 && o.int("Reg") > 0 && o.int("VCurv") <= 0);
-            let most = if on_line { MAX_SHIFT_ON_LINE } else { MAX_SHIFT };
             let cross = (off(p) > ON_LINE)
-                .then(|| before.crossings(after).into_iter().filter(|q| q.dist(p) < most).min_by(|a, b| a.dist(p).total_cmp(&b.dist(p))))
+                .then(|| before.crossings(after).into_iter().filter(|q| q.dist(p) < MAX_SHIFT).min_by(|a, b| a.dist(p).total_cmp(&b.dist(p))))
                 .flatten();
             if let Some(q) = cross {
                 moved = moved.max(q.dist(p));

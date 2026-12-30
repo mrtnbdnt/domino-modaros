@@ -11,9 +11,9 @@ use crate::store::Store;
 use std::path::Path;
 use std::sync::Arc;
 
-/// Whether users are offered `.MDL` when they save. Stays off until a properly licensed Modaris has
-/// opened files changed by Modaros.
-pub const OFFERED: bool = false;
+/// Whether users are offered `.MDL` when they save. On since a licensed Modaris V8R1 opened files changed by
+/// Modaros and exported the same outlines. Switch it off if that is ever found not to hold.
+pub const OFFERED: bool = true;
 
 /// Largest difference allowed, in mm.
 const NEAR: f64 = 0.1;
