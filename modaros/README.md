@@ -18,6 +18,7 @@ together with Domino-Marker Making.
 - **Deletion** (`F3`, then `Del`): click a point, a notch or a line to delete it. Modaros says so when something
   else still needs it.
 - **Straight** (`F1`, then `0`): click the two ends of a line. Click a point to join the line to it.
+- **Curve** (`F1`, then `b`): click the points, then double-click or press Enter to finish. Esc drops the curve.
 - **Notch** (`F2`, then `c`): click on a line. The notch points into the piece.
 - **Nest** (`F9`): all sizes on top of each other, or one of them.
 - **Control** (`Ctrl+G`), then click a point: a table of how far it moves in each size. Type new numbers and press
@@ -25,9 +26,6 @@ together with Domino-Marker Making.
 - **Equate** (`F6`, then `R`): copy the grading of one point to another.
 
 ## Not ready yet
-
-**Drawing curves** (F1, then `b`) is in the code and comes with the next installer: click the points, then
-double-click or press Enter to finish. Esc drops the curve.
 
 The other line, piece, grading and measuring tools are in their places but answer "not ready
 yet". Saving as `.MDL` is built but switched off until files changed by Modaros have been tested in

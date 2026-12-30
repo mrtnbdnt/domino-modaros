@@ -452,7 +452,7 @@ dependencies = [
 
 [[package]]
 name = "domino"
-version = "0.3.4"
+version = "0.3.5"
 dependencies = [
  "eframe",
  "image",
@@ -465,7 +465,7 @@ dependencies = [
 
 [[package]]
 name = "domino-setup"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "eframe",
  "rfd",

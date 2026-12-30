@@ -33,7 +33,7 @@ install it when you close them. If you have version 0.4.2 or older, download and
 | Used for | Marker making | Viewing and editing patterns, grading |
 | Opens | DXF-AAMA/ASTM, `.PLX`, `.dfm` | `.MDL`, DXF-AAMA/ASTM, `.mdro` |
 | Saves | `.dfm`, `.PLX` (only markers opened from a `.PLX`), DXF, HP-GL `.plt`, PNG | `.mdro` |
-| Not ready yet | See the [Domino guide](domino/README.md#not-done-yet) | Saving `.MDL`; piece and measuring tools. Drawing curves is in the code and comes with the next installer |
+| Not ready yet | See the [Domino guide](domino/README.md#not-done-yet) | Saving `.MDL`; piece and measuring tools |
 
 **Try Domino:** import the [sample shirt](domino/samples/demo-shirt-aama.dxf), then press **F9** to place all the
 pieces. Press **Ctrl+H** to see every shortcut.
