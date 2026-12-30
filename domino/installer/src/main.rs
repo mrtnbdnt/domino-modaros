@@ -6,7 +6,7 @@
 //!
 //! - Program files: %LOCALAPPDATA%\Programs\Domino-Marker Making (or the folder chosen)
 //! - Start menu and desktop shortcuts, read-mes and a sample pattern
-//! - .dfm markers open with Domino, which is offered in "Open with" for .dxf and .plx
+//! - .dfm markers open with Domino, which is offered in "Open with" for .dxf, .plx, .mdl and .mdro
 //! - .mdro patterns open with Modaros, which is offered in "Open with" for .mdl and .dxf
 //! - Updates an earlier Domino-only install in place
 //! - Listed in Settings → Apps, with an uninstaller
@@ -63,7 +63,7 @@ static PROGRAMS: [Program; 2] = [
         about: "Marker making for garment cutting rooms",
         prog_id: "DominoMarkerMaking.Marker",
         own: (".dfm", "Domino-Marker Making marker"),
-        others: &[".dxf", ".plx"],
+        others: &[".dxf", ".plx", ".mdl", ".mdro"],
     },
     Program {
         name: "Modaros",

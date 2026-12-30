@@ -57,6 +57,19 @@ pub struct PieceLine {
     pub seams: Vec<(f64, f64)>,
     /// It has pleats. The cut line shows them open, and the sides closed.
     pub pleats: bool,
+    /// Its record in the model file.
+    pub rec: i64,
+    /// How it lies on the cloth.
+    pub lies: Lies,
+}
+
+/// The direction a piece has on the cloth, as set by its maker.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Lies {
+    /// Angle of the grain line on the sheet.
+    pub grain: f64,
+    /// Turned over, after the grain line has been laid flat.
+    pub over: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

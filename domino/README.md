@@ -43,6 +43,9 @@ From top to bottom:
 ## What it does
 
 **Pieces in**
+- Opens patterns straight from **Modaros** (`.mdro`) and **Modaris** (`.MDL`): File → *Import pieces*. You choose the
+  sizes, how many garments of each, and the cloth. How many of each piece a garment needs, and which come as left and
+  right, is filled in when the pattern says so. Seam allowances and pleats are in the outlines.
 - Imports pattern pieces from **DXF-AAMA / ASTM** files (Modaris, Gerber, Optitex, Audaces and
   others can export them). It reads piece names, sizes, quantities and grain lines.
 - Plain DXF also works: every closed shape becomes a piece.
@@ -123,7 +126,8 @@ Diamino to Domino and back. Tested with DiaminoFashion V6R2 SP9.
    needs to be exported or set up in Diamino.
 2. **In Domino:** File → *Open Diamino order or marker (.PLX)…*. The pieces come from the models:
    placed pieces open where Diamino put them, and pieces still in Diamino's chart wait in Domino's
-   chart (F9 places them). Without the models, Domino uses Diamino's DXF export (`NAME.dxf` next to
+   chart (F9 places them). Models that keep only a sewing
+   line and seam allowances open as an order: their pieces wait in the chart. Without the models, Domino uses Diamino's DXF export (`NAME.dxf` next to
    the PLX, from Edit → *Export as DXF*), and failing that it opens the PLX as an order.
 3. Edit the marker: move, turn, mirror, return pieces to the chart, place them again.
 4. File → *Save as Diamino marker (.PLX)…*. Keep the file in the folder Diamino reads the models
@@ -183,6 +187,7 @@ Requires Rust 1.88+ and, on Windows, the Visual Studio C++ build tools.
 
 ## Not done yet
 
-- **Writing Lectra `.MDL` models** is not possible. Domino can only read them.
+- **Writing Lectra `.MDL` models** is not possible. Domino can only read them. Modaros can save one that it opened.
+- When a model grades in two ways (such as size and leg length), *Import pieces* offers only the first.
 - **Lower ply** and **variant analogy** are not implemented.
 - **Special key programming** and **FlashMark** are not implemented.

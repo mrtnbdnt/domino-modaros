@@ -177,3 +177,41 @@ fn a_pleat_beside_the_piece_changes_nothing() {
     assert_eq!(open_pleats(&p, &[upright(300., 310.)]).len(), 4);
     assert_eq!(open_pleats(&p, &[upright(30., 30.)]).len(), 4);
 }
+
+/// How many of a piece a garment needs, the cloth, and how it lies, as a model keeps them.
+#[test]
+fn a_part_lies_along_the_grain_line_and_is_turned_over_when_the_model_says_so() {
+    use modaros::cloth;
+    let build = |over: i32| {
+        let mut m = Mdl::new();
+        let md = m.rec("Mod", &[("cur", I(1))]);
+        let g = m.rec("Geom", &[("Mod", I(md))]);
+        let p = [(0., 0.), (40., 0.), (40., 100.), (0., 60.)].map(|(x, y)| m.pt(g, x, y));
+        let pc = m.rec("Piec", &[("Geom", I(g)), ("m", S("base")), ("a", F(0.)), ("sy", I(over))]);
+        let c = m.rec("Cont", &[("Piec", I(pc)), ("ferme", I(1))]);
+        for i in 0..4 {
+            let l = m.line(g, &[p[i], p[(i + 1) % 4]]);
+            m.rec("Mrg", &[("Cont", I(c)), ("d", I(0)), ("f", I(l)), ("ld", I(p[i])), ("lf", I(p[(i + 1) % 4]))]);
+        }
+        let (a, b) = (m.pt(g, 20., 10.), m.pt(g, 20., 50.));
+        let v = m.rec("Vect", &[("Crb", I(0)), ("Geom", I(g)), ("Lieu", I(a)), ("c", I(b)), ("a", F(0.))]);
+        m.rec("Rep", &[("Piec", I(pc)), ("Vect", I(v)), ("m", S("base")), ("n", S("DF"))]);
+        m.rec("Chp", &[("ch", S("P1")), ("nom", S("#nom")), ("ref", I(pc))]);
+        let var = m.rec("Var", &[("Mod", I(md))]);
+        let cmp = m.rec("Cmp", &[("Piec", I(pc))]);
+        let art = m.rec("ArtP", &[("Cmp", I(cmp)), ("Var", I(var))]);
+        for (what, n) in [("#nb_p_s", 1), ("#nb_p_d", 2)] {
+            m.rec("Chp", &[("ent", I(n)), ("nom", S(what)), ("ref", I(art))]);
+        }
+        m.rec("Chp", &[("ch", S("T")), ("nom", S("#ttiss")), ("ref", I(art))]);
+        let p = import::read(m.b, "m").unwrap();
+        cloth::parts(&p, &[]).unwrap().remove(0).1.remove(0)
+    };
+    let q = build(0);
+    assert_eq!((q.name.as_str(), q.fabric.as_str(), q.single, q.pairs), ("P1", "T", 1, 2));
+    let has = |q: &cloth::Part, x: f64, y: f64| q.outline.iter().any(|p| p.dist(Pt::new(x, y)) < 1e-4);
+    // The slanted end is at 60 on one edge and at 100 on the other.
+    assert!(has(&q, 100., 0.) && has(&q, 60., 40.), "{:?}", q.outline);
+    let o = build(1);
+    assert!(has(&o, 100., 40.) && has(&o, 60., 0.), "{:?}", o.outline);
+}

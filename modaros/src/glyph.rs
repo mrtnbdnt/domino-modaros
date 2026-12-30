@@ -183,9 +183,31 @@ fn parse(src: &str) -> Result<HashMap<String, Icon>, String> {
     Ok(out)
 }
 
-fn icons() -> &'static HashMap<String, Icon> {
-    static ICONS: OnceLock<HashMap<String, Icon>> = OnceLock::new();
-    ICONS.get_or_init(|| parse(SOURCE).unwrap_or_default())
+/// A set of icons read from text. Domino has its own set in the same format.
+pub struct Icons(HashMap<String, Icon>);
+
+impl Icons {
+    pub fn read(src: &str) -> Result<Icons, String> {
+        parse(src).map(Icons)
+    }
+
+    pub fn has(&self, id: &str) -> bool {
+        self.0.contains_key(id)
+    }
+
+    /// Draws the icon centred in `rect`. False when there is none.
+    pub fn paint(&self, p: &Painter, rect: Rect, id: &str) -> bool {
+        let Some(i) = self.0.get(id) else { return false };
+        let k = (rect.width() / i.size.0).min(rect.height() / i.size.1);
+        let place = Place { at: rect.center() - vec2(i.size.0, i.size.1) * k / 2.0, k, mirror: 1.0, turn: 0.0 };
+        self.draw(p, i, place, k);
+        true
+    }
+}
+
+fn icons() -> &'static Icons {
+    static ICONS: OnceLock<Icons> = OnceLock::new();
+    ICONS.get_or_init(|| Icons(parse(SOURCE).unwrap_or_default()))
 }
 
 /// Checks that every drawing can be read.
@@ -194,16 +216,12 @@ pub fn check() -> Result<(), String> {
 }
 
 pub fn has(id: &str) -> bool {
-    icons().contains_key(id)
+    icons().has(id)
 }
 
 /// Draws the icon centred in `rect`. False when there is none.
 pub fn paint(p: &Painter, rect: Rect, id: &str) -> bool {
-    let Some(i) = icons().get(id) else { return false };
-    let k = (rect.width() / i.size.0).min(rect.height() / i.size.1);
-    let place = Place { at: rect.center() - vec2(i.size.0, i.size.1) * k / 2.0, k, mirror: 1.0, turn: 0.0 };
-    draw(p, i, place, k);
-    true
+    icons().paint(p, rect, id)
 }
 
 #[derive(Clone, Copy)]
@@ -222,77 +240,79 @@ impl Place {
     }
 }
 
-/// `px` is the size of one canvas unit, which keeps line widths equal inside shared shapes.
-fn draw(p: &Painter, i: &Icon, at: Place, px: f32) {
-    let pen = |c: Color32, w: f32| Stroke::new((w * px).max(1.0), c);
-    for o in &i.ops {
-        match o {
-            Op::Line(c, w, pts, dashed) => {
-                let pts: Vec<Pos2> = pts.iter().map(|&q| at.put(q)).collect();
-                let width = if *w > 1.0 { w * at.k / px } else { 1.0 };
-                if *dashed {
-                    p.extend(Shape::dashed_line(&pts, pen(*c, width), 3.0 * px, 2.0 * px));
-                } else {
-                    p.add(Shape::line(pts, pen(*c, width)));
+impl Icons {
+    /// `px` is the size of one canvas unit, which keeps line widths equal inside shared shapes.
+    fn draw(&self, p: &Painter, i: &Icon, at: Place, px: f32) {
+        let pen = |c: Color32, w: f32| Stroke::new((w * px).max(1.0), c);
+        for o in &i.ops {
+            match o {
+                Op::Line(c, w, pts, dashed) => {
+                    let pts: Vec<Pos2> = pts.iter().map(|&q| at.put(q)).collect();
+                    let width = if *w > 1.0 { w * at.k / px } else { 1.0 };
+                    if *dashed {
+                        p.extend(Shape::dashed_line(&pts, pen(*c, width), 3.0 * px, 2.0 * px));
+                    } else {
+                        p.add(Shape::line(pts, pen(*c, width)));
+                    }
                 }
-            }
-            Op::Fill(c, outline, pts, tri) => {
-                let pts: Vec<Pos2> = pts.iter().map(|&q| at.put(q)).collect();
-                let mut m = Mesh::default();
-                for &q in &pts {
-                    m.colored_vertex(q, *c);
+                Op::Fill(c, outline, pts, tri) => {
+                    let pts: Vec<Pos2> = pts.iter().map(|&q| at.put(q)).collect();
+                    let mut m = Mesh::default();
+                    for &q in &pts {
+                        m.colored_vertex(q, *c);
+                    }
+                    for t in tri {
+                        m.add_triangle(t[0] as u32, t[1] as u32, t[2] as u32);
+                    }
+                    p.add(Shape::mesh(m));
+                    p.add(Shape::closed_line(pts, if *outline { pen(INK, 1.0) } else { Stroke::new(0.6, *c) }));
                 }
-                for t in tri {
-                    m.add_triangle(t[0] as u32, t[1] as u32, t[2] as u32);
+                Op::Shade(top, bottom, pts, tri) => {
+                    let (y0, y1) = pts.iter().fold((f32::MAX, f32::MIN), |(a, b), q| (a.min(q.y), b.max(q.y)));
+                    let mut m = Mesh::default();
+                    for q in pts {
+                        m.colored_vertex(at.put(*q), top.lerp_to_gamma(*bottom, (q.y - y0) / (y1 - y0).max(0.01)));
+                    }
+                    for t in tri {
+                        m.add_triangle(t[0] as u32, t[1] as u32, t[2] as u32);
+                    }
+                    p.add(Shape::mesh(m));
+                    // A thin line in the same colour softens the edge. On see-through shapes it would show.
+                    if top.is_opaque() {
+                        p.add(Shape::closed_line(pts.iter().map(|&q| at.put(q)).collect(), Stroke::new(0.6, top.lerp_to_gamma(*bottom, 0.5))));
+                    }
                 }
-                p.add(Shape::mesh(m));
-                p.add(Shape::closed_line(pts, if *outline { pen(INK, 1.0) } else { Stroke::new(0.6, *c) }));
-            }
-            Op::Shade(top, bottom, pts, tri) => {
-                let (y0, y1) = pts.iter().fold((f32::MAX, f32::MIN), |(a, b), q| (a.min(q.y), b.max(q.y)));
-                let mut m = Mesh::default();
-                for q in pts {
-                    m.colored_vertex(at.put(*q), top.lerp_to_gamma(*bottom, (q.y - y0) / (y1 - y0).max(0.01)));
+                Op::Circle(c, q, r, full) => {
+                    let (q, r) = (at.put(*q), r * at.k);
+                    if *full {
+                        p.circle_filled(q, r, *c);
+                    } else {
+                        p.circle_stroke(q, r, pen(*c, 1.0));
+                    }
                 }
-                for t in tri {
-                    m.add_triangle(t[0] as u32, t[1] as u32, t[2] as u32);
+                Op::Square(c, q) => {
+                    p.rect_stroke(Rect::from_center_size(at.put(*q), vec2(5.0, 5.0) * px), 0.0, pen(*c, 1.0), StrokeKind::Middle);
                 }
-                p.add(Shape::mesh(m));
-                // A thin line in the same colour softens the edge. On see-through shapes it would show.
-                if top.is_opaque() {
-                    p.add(Shape::closed_line(pts.iter().map(|&q| at.put(q)).collect(), Stroke::new(0.6, top.lerp_to_gamma(*bottom, 0.5))));
+                Op::Cross(c, q) => {
+                    let (q, d) = (at.put(*q), 2.5 * px);
+                    p.line_segment([q + vec2(-d, -d), q + vec2(d, d)], pen(*c, 1.0));
+                    p.line_segment([q + vec2(-d, d), q + vec2(d, -d)], pen(*c, 1.0));
                 }
-            }
-            Op::Circle(c, q, r, full) => {
-                let (q, r) = (at.put(*q), r * at.k);
-                if *full {
-                    p.circle_filled(q, r, *c);
-                } else {
-                    p.circle_stroke(q, r, pen(*c, 1.0));
+                Op::Arrow(c, a, b) => {
+                    let (a, b) = (at.put(*a), at.put(*b));
+                    let d = (b - a).normalized() * 5.0 * px;
+                    let n = vec2(-d.y, d.x) * 0.5;
+                    p.line_segment([a, b - d * 0.6], pen(*c, 1.0));
+                    p.add(Shape::convex_polygon(vec![b, b - d + n, b - d - n], *c, Stroke::NONE));
                 }
-            }
-            Op::Square(c, q) => {
-                p.rect_stroke(Rect::from_center_size(at.put(*q), vec2(5.0, 5.0) * px), 0.0, pen(*c, 1.0), StrokeKind::Middle);
-            }
-            Op::Cross(c, q) => {
-                let (q, d) = (at.put(*q), 2.5 * px);
-                p.line_segment([q + vec2(-d, -d), q + vec2(d, d)], pen(*c, 1.0));
-                p.line_segment([q + vec2(-d, d), q + vec2(d, -d)], pen(*c, 1.0));
-            }
-            Op::Arrow(c, a, b) => {
-                let (a, b) = (at.put(*a), at.put(*b));
-                let d = (b - a).normalized() * 5.0 * px;
-                let n = vec2(-d.y, d.x) * 0.5;
-                p.line_segment([a, b - d * 0.6], pen(*c, 1.0));
-                p.add(Shape::convex_polygon(vec![b, b - d + n, b - d - n], *c, Stroke::NONE));
-            }
-            Op::Text(c, q, size, t) => {
-                p.text(at.put(*q), Align2::CENTER_CENTER, t, FontId::proportional(size * at.k), *c);
-            }
-            Op::Use(name, q, scale, turn) => {
-                if let Some(s) = icons().get(&format!("@{name}")) {
-                    let inner = Place { at: at.put(*q), k: at.k * scale.abs(), mirror: at.mirror * scale.signum(), turn: at.turn + turn * at.mirror };
-                    draw(p, s, inner, px);
+                Op::Text(c, q, size, t) => {
+                    p.text(at.put(*q), Align2::CENTER_CENTER, t, FontId::proportional(size * at.k), *c);
+                }
+                Op::Use(name, q, scale, turn) => {
+                    if let Some(s) = self.0.get(&format!("@{name}")) {
+                        let inner = Place { at: at.put(*q), k: at.k * scale.abs(), mirror: at.mirror * scale.signum(), turn: at.turn + turn * at.mirror };
+                        self.draw(p, s, inner, px);
+                    }
                 }
             }
         }

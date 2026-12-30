@@ -6,8 +6,7 @@
 //! Lengths are in tenths of a millimetre.
 //!
 //! An order holds the fabric width, spacing, size variants with quantities and the background
-//! image, but not piece shapes: those live in the Modaris models (closed format), so the pieces
-//! come from a DXF-AAMA export of each model.
+//! image, but not piece shapes: those come from the model (`.MDL`) or from a DXF-AAMA export of it.
 
 use std::collections::HashMap;
 
@@ -54,6 +53,21 @@ impl Order {
         for v in &self.variants {
             if !out.contains(&v.model) {
                 out.push(v.model.clone());
+            }
+        }
+        out
+    }
+
+    /// Names of the pieces the order lists for a size variant.
+    pub fn piece_names(&self, v: &Variant) -> Vec<String> {
+        let text = |r: &Record, f: &str| r.get(f).map(|t| t.trim().to_string()).unwrap_or_default();
+        let of = |kind: &str| self.records.get(kind).into_iter().flatten();
+        let nums: Vec<String> = of("VMDL").filter(|r| text(r, "VNMD") == v.model.trim() && text(r, "VTAN") == v.size.trim()).map(|r| text(r, "VNUM")).collect();
+        let mut out: Vec<String> = Vec::new();
+        for r in of("IBA").filter(|r| nums.contains(&text(r, "VNUM"))) {
+            let name = text(r, "INAM");
+            if !out.contains(&name) {
+                out.push(name);
             }
         }
         out

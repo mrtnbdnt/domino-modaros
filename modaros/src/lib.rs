@@ -2,6 +2,7 @@
 pub mod app;
 pub mod assistant;
 pub mod catalog;
+pub mod cloth;
 pub mod draw;
 pub mod dxf;
 pub mod edit;

@@ -108,6 +108,25 @@ impl Import<'_> {
         }
     }
 
+    /// Along its grain line, or turned by the angle that is kept with a piece without one.
+    fn lies(&self, piece: i64, geom: i64) -> Lies {
+        let Some(p) = self.m.obj(piece) else { return Lies::default() };
+        let of = |own: bool| {
+            let fits = |o: &crate::mdl::Obj| {
+                let here = if own { o.int("Piec") == piece } else { o.int("Piec") == 0 && self.m.obj(o.int("Vect")).is_some_and(|v| v.int("Geom") == geom) };
+                here && self.m.sym(o.int("n")).trim() == "DF"
+            };
+            self.m.of_kind("Rep").find(|(_, o)| fits(o)).map(|(_, o)| o.int("Vect"))
+        };
+        let line = of(true).or_else(|| of(false)).and_then(|v| {
+            let (a, along) = self.r.vector(v).ok()?;
+            let to = self.m.obj(v).map_or(0, |v| v.int("c"));
+            let b = if to > 0 { self.r.point(to).ok() } else { None };
+            Some(b.filter(|b| b.dist(a) > 1e-6).map_or(along, |b| (b.y - a.y).atan2(b.x - a.x)))
+        });
+        Lies { grain: line.unwrap_or_else(|| -p.float("a").unwrap_or(0.0)), over: p.int("sy") == 1 }
+    }
+
     fn point(&mut self, sheet: Id, k: i64) {
         match self.r.point(k) {
             Ok(p) => self.put(sheet, &self.layers_of(k), Shape::Point(p), Some(k)),
@@ -177,6 +196,8 @@ fn from_mdl(b: Vec<u8>, name: &str, size: Option<Step>) -> Result<Pattern, Strin
                         cut,
                         seams: o.seams.clone(),
                         pleats: !o.pleats.is_empty(),
+                        rec: pc,
+                        lies: i.lies(pc, g),
                     });
                     if one {
                         if let Some(s) = i.p.sheet_mut(sheet) {

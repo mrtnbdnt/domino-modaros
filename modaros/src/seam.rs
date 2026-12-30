@@ -47,7 +47,7 @@ fn turn(p: impl Iterator<Item = Pt> + Clone) -> f64 {
 }
 
 /// Shorter pieces of an outline than this, in mm, have no direction of their own.
-const SPECK: f64 = 0.02;
+const SPECK: f64 = 0.3;
 
 /// A corner of the cut line is at most this many times as far out as the allowance is wide.
 const FARTHEST: f64 = 10.0;

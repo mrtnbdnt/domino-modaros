@@ -10,6 +10,7 @@ use domino::dxf::{self, Units};
 use domino::export;
 use domino::geom::{self, BBox, Pt};
 use domino::model::{Background, BlockShape, FabricType, Marker, Motif, RotationRule};
+use domino::pattern;
 use domino::plx;
 use domino::nest::{self, NestOptions, NestReport, Order};
 use eframe::egui::{
@@ -184,6 +185,8 @@ pub struct App {
     pending: Pending,
     allow_close: bool,
     pub updates: updater::Updater,
+    /// An opened pattern whose sizes and pieces are being chosen, and whether they are added to this marker.
+    setup: Option<(pattern::Setup, bool)>,
     title: String,
     history: HashMap<usize, Vec<Pose>>,
     last_rejected: Option<(usize, Pose)>,
@@ -234,11 +237,12 @@ impl App {
             import_units: Units::Auto,
             nest_opts: NestOptions::default(),
             nesting: None,
-            status: "Ready. File > Import pieces (DXF-AAMA) to start a marker.".into(),
+            status: "Ready. File > Import pieces to start a marker.".into(),
             tri_cache: Vec::new(),
             pending: Pending::None,
             allow_close: false,
             updates: updater::Updater::new("domino.exe"),
+            setup: None,
             title: String::new(),
             history: HashMap::new(),
             last_rejected: None,
@@ -382,14 +386,121 @@ impl App {
         self.status = "New marker.".into();
     }
 
+    /// An empty marker on the same cloth as this one.
+    fn empty_marker(&self) -> Marker {
+        let m = &self.marker;
+        Marker { fabric_width: m.fabric_width, gap: m.gap, rotation: m.rotation, allow_flip: m.allow_flip, fabric: m.fabric, ..Default::default() }
+    }
+
     fn import_dialog(&mut self, add: bool) {
-        let picked = rfd::FileDialog::new().add_filter("DXF-AAMA / DXF pattern", &["dxf", "DXF"]).set_title("Import pieces").pick_file();
+        let picked = rfd::FileDialog::new()
+            .add_filter("Patterns (.mdro, .mdl, .dxf)", &["mdro", "mdl", "dxf"])
+            .add_filter("Modaros pattern", &["mdro"])
+            .add_filter("Modaris model", &["mdl"])
+            .add_filter("DXF-AAMA / DXF pattern", &["dxf"])
+            .set_title("Import pieces")
+            .pick_file();
         if let Some(p) = picked {
             self.import_from(&p, add);
         }
     }
 
+    /// Opens a pattern and asks which sizes and pieces to take.
+    fn open_pattern(&mut self, path: &Path, add: bool) {
+        match pattern::open(path) {
+            Ok(s) => self.setup = Some((s, add)),
+            Err(e) => {
+                self.status = e.clone();
+                error_box("Not opened", &e);
+            }
+        }
+    }
+
+    /// The window with the choices for an opened pattern.
+    fn setup_window(&mut self, ctx: &egui::Context) {
+        let Some((mut s, add)) = self.setup.take() else { return };
+        let (mut ok, mut no) = (false, false);
+        egui::Window::new(format!("Pieces from {}", s.name)).id(egui::Id::new("setup")).collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
+            for w in &s.warnings {
+                ui.colored_label(ui.visuals().warn_fg_color, w);
+            }
+            let most = (ctx.content_rect().height() * 0.55).max(160.0);
+            ui.horizontal_top(|ui| {
+                ui.vertical(|ui| {
+                    ui.strong("Garments in each size");
+                    egui::ScrollArea::vertical().id_salt("sizes").max_height(most).show(ui, |ui| {
+                        egui::Grid::new("sizes").num_columns(2).striped(true).show(ui, |ui| {
+                            for z in &mut s.sizes {
+                                ui.label(if z.name.is_empty() { "One size" } else { &z.name });
+                                ui.add(egui::DragValue::new(&mut z.garments).range(0..=999));
+                                ui.end_row();
+                            }
+                        });
+                    });
+                });
+                ui.add_space(24.0);
+                ui.vertical(|ui| {
+                    if s.fabrics.len() > 1 {
+                        ui.horizontal(|ui| {
+                            ui.strong("Cloth");
+                            for f in &s.fabrics {
+                                ui.selectable_value(&mut s.fabric, f.clone(), if f.is_empty() { "none" } else { f });
+                            }
+                        });
+                    }
+                    ui.strong("Pieces for one garment");
+                    egui::ScrollArea::vertical().id_salt("pieces").max_height(most).show(ui, |ui| {
+                        egui::Grid::new("pieces").num_columns(3).striped(true).spacing([24.0, 6.0]).show(ui, |ui| {
+                            ui.weak("Piece");
+                            ui.weak("Single");
+                            ui.weak("Left + right");
+                            ui.end_row();
+                            for q in s.pieces.iter_mut().filter(|q| q.fabric == s.fabric) {
+                                ui.label(&q.name);
+                                ui.add(egui::DragValue::new(&mut q.single).range(0..=99));
+                                ui.add(egui::DragValue::new(&mut q.pairs).range(0..=99));
+                                ui.end_row();
+                            }
+                        });
+                    });
+                });
+            });
+            ui.separator();
+            let n = s.copies();
+            ui.horizontal(|ui| {
+                ok = ui.add_enabled(n > 0, egui::Button::new(format!("Take {n} pieces"))).clicked();
+                no = ui.button("Cancel").clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape));
+            });
+        });
+        if ok {
+            let mut m = if add { self.marker.clone() } else { self.empty_marker() };
+            match s.add_to(&mut m) {
+                Ok(n) => {
+                    if add {
+                        self.checkpoint();
+                        self.marker = m;
+                    } else {
+                        m.name = s.name.clone();
+                        self.set_marker(m, None);
+                    }
+                    self.dirty = true;
+                    self.tri_cache.clear();
+                    self.fit_pending = true;
+                    self.status = format!("{n} pieces from {} are ready to place. F9 places them.", s.name);
+                    return;
+                }
+                Err(e) => error_box("Not possible", &e),
+            }
+        }
+        if !no {
+            self.setup = Some((s, add));
+        }
+    }
+
     fn import_from(&mut self, path: &Path, add: bool) {
+        if pattern::is_pattern(path) {
+            return self.open_pattern(path, add);
+        }
         match dxf::import_file(path, self.import_units) {
             Ok(r) => {
                 if add {
@@ -432,6 +543,9 @@ impl App {
     fn open_from(&mut self, path: &Path) {
         if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("plx")) {
             return self.open_plx(path, false);
+        }
+        if pattern::is_pattern(path) {
+            return self.open_pattern(path, false);
         }
         let is_dxf = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("dxf"));
         if is_dxf {
@@ -1268,10 +1382,10 @@ impl App {
         if ui.button("Open marker (.dfm / AAMA .dxf)…  Ctrl+O").clicked() {
             self.pending = Pending::Open;
         }
-        if ui.button("Import pieces (DXF-AAMA)…  Ctrl+I").clicked() {
+        if ui.button("Import pieces (.mdro, .mdl, .dxf)…  Ctrl+I").clicked() {
             self.pending = Pending::Import;
         }
-        if ui.button("Add pieces from another DXF…").clicked() {
+        if ui.button("Add pieces from another pattern…").clicked() {
             self.import_dialog(true);
         }
         if ui.button("Open Diamino order or marker (.PLX)…").clicked() {
@@ -2158,7 +2272,7 @@ impl App {
         }
 
         if self.marker.pieces.is_empty() {
-            painter.text(rect.center(), Align2::CENTER_CENTER, "File > Import pieces (DXF-AAMA) to start a marker", FontId::proportional(18.0), Color32::from_black_alpha(120));
+            painter.text(rect.center(), Align2::CENTER_CENTER, "File > Import pieces to start a marker", FontId::proportional(18.0), Color32::from_black_alpha(120));
         }
 
         let font = (11.0 * (sc / 0.3).sqrt()).clamp(0.0, 16.0);
@@ -2872,6 +2986,21 @@ impl App {
         let mut m = Marker { name: order.name.clone(), fabric_width: order.fabric_width_mm.max(100.0), gap: order.spacing_mm, ..Default::default() };
         let mut notes: Vec<String> = Vec::new();
         for model in order.models() {
+            // The model itself next to the order.
+            let own = dir.join(format!("{}.MDL", model.trim()));
+            if own.exists() {
+                match modaros::import::open(&own) {
+                    Ok(p) => {
+                        for v in order.variants.iter().filter(|v| v.model == model) {
+                            if let Err(e) = pattern::add_size(&mut m, &p, &v.size, v.quantity.max(1), &order.piece_names(v)) {
+                                notes.push(format!("{model}: {e}"));
+                            }
+                        }
+                    }
+                    Err(e) => notes.push(e),
+                }
+                continue;
+            }
             // DXF-AAMA export of the model: next to the order, or picked by the user.
             let guess = ["dxf", "DXF"].iter().map(|e| dir.join(format!("{model}.{e}"))).find(|p| p.exists());
             let file = guess.or_else(|| {
@@ -2885,7 +3014,7 @@ impl App {
                     .pick_file()
             });
             let Some(file) = file else {
-                notes.push(format!("{model}: no DXF-AAMA file, export it from Modaris"));
+                notes.push(format!("{model}: put {model}.MDL or its DXF-AAMA export next to the order"));
                 continue;
             };
             match dxf::import_file(&file, self.import_units) {
@@ -2969,6 +3098,7 @@ impl App {
     }
 
     fn tool_dialogs(&mut self, ctx: &egui::Context) {
+        self.setup_window(ctx);
         // Slicing.
         let mut open = self.dlg.slicing;
         egui::Window::new("Slicing").open(&mut open).collapsible(false).resizable(false).show(ctx, |ui| {
@@ -3533,7 +3663,7 @@ fn tool_button(ui: &mut egui::Ui, size: Vec2, g: Glyph, tip: &str, enabled: bool
     if !enabled {
         icon.multiply_opacity(0.45);
     }
-    glyph::paint(&icon, rect.shrink(rect.width().min(rect.height()) * 0.09), g, theme::TEXT);
+    glyph::paint(&icon, rect.shrink(rect.width().min(rect.height()) * 0.07), g);
     let resp = resp.on_hover_text(tip);
     enabled && resp.clicked()
 }

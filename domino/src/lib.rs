@@ -8,4 +8,5 @@ pub mod export;
 pub mod geom;
 pub mod model;
 pub mod nest;
+pub mod pattern;
 pub mod plx;
