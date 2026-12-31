@@ -3,6 +3,7 @@
 use super::FONT;
 use crate::app::{App, Tool};
 use crate::assistant::{shape_of, Kind, FITS};
+use crate::geom::Pt;
 use crate::lang::tr;
 use crate::{glyph, theme};
 use eframe::egui::{self, pos2, vec2, Align2, Area, Color32, FontId, Order, Painter, Rect, RichText, Sense, Shape, Stroke};
@@ -16,7 +17,8 @@ pub fn marks(app: &App, p: &Painter) {
     for (n, s) in sides.iter().chain(&a.first).enumerate() {
         let Some((sheet, l)) = app.pattern().sheet(s.sheet).and_then(|q| Some((q, shape_of(q, s.what)?))) else { continue };
         let c = if n == 0 { theme::ACCENT } else { theme::WARN };
-        p.add(Shape::line(l.iter().map(|&q| app.view.to_screen(app.desk, sheet.to_desk(q))).collect(), Stroke::new(4.0, c)));
+        let origin = sheet.to_desk(Pt::default());
+        p.add(Shape::line(l.iter().map(|&q| app.view.to_screen(app.desk, origin + q)).collect(), Stroke::new(4.0, c)));
     }
     if let Some((s, at)) = a.mark.and_then(|(id, at)| Some((app.pattern().sheet(id)?, at))) {
         let c = app.view.to_screen(app.desk, s.to_desk(at));

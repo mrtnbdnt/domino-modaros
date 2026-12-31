@@ -46,6 +46,10 @@ impl eframe::App for App {
                 self.stop_tool();
             }
         }
+        // A shortcut works before the picture is drawn, so its result is in this one.
+        if let Some(id) = chosen.take() {
+            self.order(ctx, &id);
+        }
         egui::CentralPanel::default().frame(egui::Frame::NONE).show(ctx, |ui| {
             ui.spacing_mut().item_spacing = vec2(4.0, 2.0);
             let z = zones(ui.max_rect(), self.bars);
@@ -69,8 +73,9 @@ impl eframe::App for App {
         if chosen.is_some() || events.iter().any(|e| matches!(e, egui::Event::PointerButton { .. } | egui::Event::Key { .. })) {
             ctx.request_repaint();
         }
+        later(self, ctx);
         if let Some(id) = chosen {
-            self.run(&id);
+            self.order(ctx, &id);
         } else if let Some(p) = dropped {
             self.open_dropped(&p);
         }
@@ -96,17 +101,71 @@ impl eframe::App for App {
     }
 }
 
-/// A glass button with its name in the middle and the shortcut on the right.
-fn button(ui: &mut Ui, r: Rect, name: &str, key: &str, ready: bool, on: bool) -> Response {
+impl App {
+    /// Carries out a command and lets its button light up.
+    fn order(&mut self, ctx: &egui::Context, id: &str) {
+        self.run(id);
+        // Read first: asking for these inside `data_mut` would wait for itself for ever.
+        let (now, mouse) = ctx.input(|i| (i.time, i.pointer.latest_pos()));
+        let said = (self.help == LATER).then_some((now, mouse));
+        ctx.data_mut(|d| {
+            d.insert_temp(egui::Id::new(ORDERED), (id.to_string(), now));
+            d.insert_temp(egui::Id::new(LATER), said);
+        });
+        ctx.request_repaint();
+    }
+}
+
+const ORDERED: &str = "ordered";
+const LATER: &str = "not ready yet";
+/// How long a button stays lit, and how long the note beside the mouse stays, in seconds.
+const LIT: f64 = 0.25;
+const NOTE: f64 = 1.5;
+
+/// How brightly the button of a command is still lit after it was given, from 1 to 0.
+fn flash(ctx: &egui::Context, id: &str) -> f32 {
+    let last: Option<(String, f64)> = ctx.data(|d| d.get_temp(egui::Id::new(ORDERED)));
+    let Some((_, at)) = last.filter(|l| !id.is_empty() && l.0 == id) else { return 0.0 };
+    let left = 1.0 - (ctx.input(|i| i.time) - at) / LIT;
+    if left > 0.0 {
+        ctx.request_repaint();
+    }
+    left.clamp(0.0, 1.0) as f32
+}
+
+/// Says beside the mouse that a tool is not ready yet; the help line is easy to miss.
+fn later(app: &App, ctx: &egui::Context) {
+    let said: Option<Option<(f64, Option<egui::Pos2>)>> = ctx.data(|d| d.get_temp(egui::Id::new(LATER)));
+    let Some((at, pos)) = said.flatten().filter(|s| ctx.input(|i| i.time) - s.0 < NOTE) else { return };
+    ctx.request_repaint_after(std::time::Duration::from_millis(100));
+    let pos = pos.unwrap_or(app.desk.center());
+    egui::Area::new(egui::Id::new(("later", at.to_bits()))).order(egui::Order::Tooltip).interactable(false).pivot(Align2::RIGHT_CENTER).fixed_pos(pos - vec2(14.0, 0.0)).show(ctx, |ui| {
+        egui::Frame::popup(ui.style()).show(ui, |ui| ui.label(egui::RichText::new(tr(LATER)).color(theme::WARN)));
+    });
+}
+
+/// Whether a button was pushed just now. It works when the mouse button goes down: waiting for it to come up feels
+/// slow, and a click with a small slide of the mouse would be lost.
+fn pushed(ui: &Ui, r: &Response) -> bool {
+    let (down, up) = ui.input(|i| (i.pointer.primary_pressed(), i.pointer.any_released()));
+    // The last part is a click by keyboard.
+    if down { r.is_pointer_button_down_on() || r.clicked() } else { r.clicked() && !up }
+}
+
+/// A glass button with its name in the middle and the shortcut on the right. `id` is its command.
+fn button(ui: &mut Ui, r: Rect, name: &str, key: &str, id: &str, ready: bool, on: bool) -> Response {
     let resp = ui.interact(r, ui.id().with((name, r.left() as i32, r.top() as i32)), Sense::click());
-    let tint = match (on, resp.is_pointer_button_down_on(), resp.hovered()) {
-        (_, true, _) => theme::ACCENT.gamma_multiply(0.45),
+    let down = resp.is_pointer_button_down_on();
+    let lit = if down { 1.0 } else { flash(ui.ctx(), id) };
+    let tint = match (on, lit > 0.0, resp.hovered()) {
+        (_, true, _) => theme::ACCENT.gamma_multiply(0.30 + 0.45 * lit),
         (true, ..) => theme::ACCENT.gamma_multiply(0.32),
         (_, _, true) => Color32::from_white_alpha(40),
         _ => Color32::from_white_alpha(18),
     };
     let p = ui.painter_at(r);
     theme::glass(&p, r, tint, 4);
+    let r = if down { r.translate(vec2(0.0, 1.0)) } else { r };
     let color = if ready { theme::TEXT } else { theme::TEXT_DIM.gamma_multiply(0.75) };
     if !name.is_empty() {
         let name = tr(name);

@@ -1,6 +1,6 @@
 //! The bars around the desk, and the small windows.
 
-use super::{button, describe, Chosen, FONT};
+use super::{button, describe, pushed, Chosen, FONT};
 use crate::app::{App, Tool};
 use crate::blank::{read_sizes, RANGES};
 use crate::catalog::is_ready;
@@ -47,7 +47,8 @@ pub fn show(app: &mut App, ui: &mut Ui, z: &Zones) -> Chosen {
     theme::glass(&p, z.info, theme::FIELD, 3);
 
     scroll_bars(app, ui, z);
-    if button(ui, z.all_sheets, "Z", "", true, false).clicked() {
+    let all = button(ui, z.all_sheets, "Z", "", "", true, false);
+    if pushed(ui, &all) {
         app.fit_all();
     }
 
@@ -55,26 +56,13 @@ pub fn show(app: &mut App, ui: &mut Ui, z: &Zones) -> Chosen {
         theme::glass(&p, z.active, theme::ACCENT.gamma_multiply(0.75), 8);
         let icon = match app.tool {
             Tool::ZoomBox => "zoom_box",
-            Tool::Reshape => "reshape",
-            Tool::Grade => "control",
-            Tool::Equate(_) => "equate",
-            Tool::Insert => "insert_point",
-            Tool::Delete => "deletion",
-            Tool::Notch => "notches_notch",
-            Tool::Straight(_) => "straight",
-            Tool::Curve => "semi_circular",
-            Tool::Seam => "line_seam",
-            Tool::Attach(_) => "attach",
-            Tool::Detach => "detach",
-            Tool::CutOut => "piece_seam",
-            Tool::Grain(_) => "industrialisation_axis",
-            Tool::Compare => "assistant",
-            _ => "hand",
+            Tool::Select | Tool::SheetSel | Tool::Arrange(_) => "hand",
+            t => t.id(),
         };
         glyph::paint(&p, z.active.shrink(6.0), icon);
         for (n, row) in STATE_BUTTONS.iter().enumerate() {
             for (r, (name, key, id, list)) in cells(z.state[n], STATE[n]).into_iter().zip(row) {
-                let resp = button(ui, r, name, key, is_ready(id), app.is_on(id) == Some(true));
+                let resp = button(ui, r, name, key, id, is_ready(id), app.is_on(id) == Some(true));
                 if *list {
                     let b = Rect::from_center_size(pos2(r.right() - 12.0, r.center().y), vec2(10.0, 4.0));
                     p.rect_stroke(b, 1.0, egui::Stroke::new(1.0, theme::TEXT_DIM), egui::StrokeKind::Inside);
@@ -82,7 +70,7 @@ pub fn show(app: &mut App, ui: &mut Ui, z: &Zones) -> Chosen {
                 if resp.hovered() {
                     app.help = describe(name, key, id);
                 }
-                if resp.clicked() {
+                if pushed(ui, &resp) {
                     chosen = Some(id.to_string());
                 }
             }

@@ -220,6 +220,30 @@ pub enum Tool {
 }
 
 impl Tool {
+    /// The command that takes up this tool.
+    pub fn id(self) -> &'static str {
+        match self {
+            Tool::Select => "selection",
+            Tool::SheetSel => "sheet_sel",
+            Tool::ZoomBox => "zoom",
+            Tool::Arrange(_) => "arrange",
+            Tool::Reshape => "reshape",
+            Tool::Grade => "control",
+            Tool::Equate(_) => "equate",
+            Tool::Insert => "insert_point",
+            Tool::Delete => "deletion",
+            Tool::Notch => "notches_notch",
+            Tool::Straight(_) => "straight",
+            Tool::Curve => "semi_circular",
+            Tool::Seam => "line_seam",
+            Tool::Compare => "assistant",
+            Tool::Attach(_) => "attach",
+            Tool::Detach => "detach",
+            Tool::CutOut => "piece_seam",
+            Tool::Grain(_) => "industrialisation_axis",
+        }
+    }
+
     /// Whether the points of the lines are shown to be clicked.
     pub fn uses_points(self) -> bool {
         matches!(self, Tool::Reshape | Tool::Grade | Tool::Equate(_) | Tool::Insert | Tool::Delete | Tool::Notch | Tool::Straight(_) | Tool::Curve | Tool::Attach(_) | Tool::Detach | Tool::Grain(_))

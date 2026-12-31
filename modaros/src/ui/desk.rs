@@ -63,7 +63,8 @@ pub fn show(app: &mut App, ui: &mut Ui, z: &Zones) {
 
     super::helper::marks(app, &p);
     if let Some((s, c)) = app.cutting.as_ref().and_then(|c| Some((app.pattern().sheet(c.sheet)?, c))) {
-        let at: Vec<Pos2> = c.outline.iter().map(|&q| app.view.to_screen(d, s.to_desk(q))).collect();
+        let origin = s.to_desk(Pt::default());
+        let at: Vec<Pos2> = c.outline.iter().map(|&q| app.view.to_screen(d, origin + q)).collect();
         let mut fill = egui::Mesh::default();
         at.iter().for_each(|&q| fill.colored_vertex(q, theme::ACCENT.gamma_multiply(0.30)));
         crate::geom::triangulate(&crate::geom::ccw_points(&c.outline)).iter().for_each(|t| fill.add_triangle(t[0] as u32, t[1] as u32, t[2] as u32));
@@ -92,7 +93,8 @@ pub fn show(app: &mut App, ui: &mut Ui, z: &Zones) {
             pts.push(LinePt { at: s.from_desk(app.view.to_model(d, m)), corner: false, rec: None });
         }
         if pts.len() > 1 {
-            p.add(Shape::line(smooth(&pts).0.iter().map(|&q| app.view.to_screen(d, s.to_desk(q))).collect(), Stroke::new(1.0, theme::WARN)));
+            let origin = s.to_desk(Pt::default());
+            p.add(Shape::line(smooth(&pts).0.iter().map(|&q| app.view.to_screen(d, origin + q)).collect(), Stroke::new(1.0, theme::WARN)));
         }
     }
     if app.tool == Tool::Reshape {
@@ -143,6 +145,8 @@ pub fn show(app: &mut App, ui: &mut Ui, z: &Zones) {
 /// The other sizes of a sheet, drawn over the base size.
 fn draw_sizes(app: &App, p: &Painter, s: &Sheet) {
     let Some((n, from)) = app.nest.as_ref().zip(s.from) else { return };
+    // Measured once: a sheet has thousands of places, and measuring it looks at all of them.
+    let origin = s.to_desk(Pt::default());
     for (k, (z, sheets)) in n.axis.sizes.iter().zip(&n.sheets).enumerate() {
         if z.step == 0.0 || app.nest_one.as_ref().is_some_and(|o| *o != z.name) {
             continue;
@@ -155,7 +159,7 @@ fn draw_sizes(app: &App, p: &Painter, s: &Sheet) {
                 pts.extend(pts.first().copied());
             }
             let dense = smooth(&pts).0;
-            p.add(Shape::line(dense.iter().map(|&q| app.view.to_screen(app.desk, s.to_desk(q))).collect(), st));
+            p.add(Shape::line(dense.iter().map(|&q| app.view.to_screen(app.desk, origin + q)).collect(), st));
         }
     }
 }
