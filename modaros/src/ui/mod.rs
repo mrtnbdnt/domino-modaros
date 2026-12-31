@@ -27,7 +27,7 @@ impl eframe::App for App {
         ctx.request_repaint_after(std::time::Duration::from_secs(20));
 
         let mut chosen: Chosen = None;
-        let blocked = self.rename.is_some() || self.about;
+        let blocked = self.rename.is_some() || self.sizing.is_some() || self.about;
         if !blocked && !egui::Popup::is_any_open(ctx) {
             // Enter ends a curve that is being drawn, and otherwise belongs to the zoom box.
             // The list of notes only needs Enter and Esc; all other keys go on working beside it.

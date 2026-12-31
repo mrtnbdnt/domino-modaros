@@ -168,8 +168,9 @@ fn draw_and_delete_with_the_tools() {
     a.click(p, on);
     a.run("undo");
     assert_eq!((count(&a), a.tool), (n, Tool::Straight(None)));
+    // Beside the sheet a line begins on the sheet that is in use.
     a.click(p, None);
-    assert_eq!(a.tool, Tool::Straight(None));
+    assert!(matches!(a.tool, Tool::Straight(Some(from)) if Some(from.sheet) == on));
 }
 
 #[test]

@@ -9,7 +9,7 @@ use crate::geom::{BBox, Pt};
 use crate::grade::{self, Axis, Move};
 use crate::layout::Bars;
 use crate::model::{History, Id, Pattern, Sheet, MARGIN};
-use crate::{file, import, mdl_file};
+use crate::{blank, file, import, mdl_file};
 use eframe::egui::{pos2, vec2, Event, Key, Modifiers, Pos2, Rect};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -278,6 +278,30 @@ pub struct Rename {
     pub text: String,
 }
 
+/// The sizes being typed in, for a new model or for the one that is open.
+pub struct Sizing {
+    /// Name of the new model; `None` for the one that is open.
+    pub name: Option<String>,
+    pub sizes: String,
+    pub base: String,
+    /// Why it was not accepted.
+    pub wrong: String,
+}
+
+impl Sizing {
+    fn new_model() -> Sizing {
+        let (_, sizes, base) = blank::RANGES[0];
+        Sizing { name: Some("New model".into()), sizes: sizes.into(), base: base.into(), wrong: String::new() }
+    }
+
+    /// The sizes, and which is the base.
+    fn read(&self) -> Result<(Vec<String>, usize), String> {
+        let l = blank::read_sizes(&self.sizes)?;
+        let base = l.iter().position(|s| s.eq_ignore_ascii_case(self.base.trim())).ok_or("The base size must be one of the sizes")?;
+        Ok((l, base))
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Renamed {
     Sheet(Id),
@@ -308,6 +332,7 @@ pub struct App {
     pub notes: Vec<String>,
     pub about: bool,
     pub rename: Option<Rename>,
+    pub sizing: Option<Sizing>,
     /// The point picked with Reshape.
     pub picked: Option<Picked>,
     /// Where on the desk a drag of the picked point began.
@@ -346,8 +371,12 @@ fn action(id: &str) -> Option<Act> {
     Some(match id {
         "new" => |a| {
             if a.may_leave() {
-                a.replace(Pattern::new("New model"), None);
+                a.sizing = Some(Sizing::new_model());
             }
+        },
+        "rename_sizes" => |a| match blank::sizes_of(a.pattern()) {
+            Ok((sizes, base)) => a.sizing = Some(Sizing { name: None, sizes: sizes.join(", "), base: sizes[base].clone(), wrong: String::new() }),
+            Err(e) => a.help = e,
         },
         "open_model" => |a| {
             if a.may_leave() {
@@ -388,13 +417,11 @@ fn action(id: &str) -> Option<Act> {
             a.show_new(&before);
         },
         "new_sheet" => |a| {
-            a.change("New Sheet", |p| {
-                p.add_sheet("");
-                let n = p.sheets.len();
-                if let Some(s) = p.sheets.last_mut() {
-                    s.name = format!("Sheet {n}");
-                }
-            });
+            let before = a.ids();
+            if let Err(e) = a.history.try_edit("New Sheet", |p| p.new_sheet()) {
+                a.help = e;
+            }
+            a.show_new(&before);
             a.fit_all();
         },
         "reshape" => |a| {
@@ -552,7 +579,7 @@ impl App {
     pub fn new(ask: Box<dyn Ask>, recovery: PathBuf) -> App {
         App {
             catalog: Catalog::load(),
-            history: History::new(Pattern::new("New model")),
+            history: History::new(blank::usual()),
             path: None,
             selected: Vec::new(),
             only: None,
@@ -577,6 +604,7 @@ impl App {
             seam: None,
             cutting: None,
             rename: None,
+            sizing: None,
             picked: None,
             drag: None,
             table: None,
@@ -801,6 +829,7 @@ impl App {
         self.only = None;
         self.notes.clear();
         self.rename = None;
+        self.sizing = None;
         self.picked = None;
         self.drag = None;
         self.table = None;
@@ -854,7 +883,8 @@ impl App {
             Some(p) => p,
             None => {
                 let name = self.path.as_ref().and_then(|p| p.file_stem()).map_or(self.pattern().name.clone(), |n| n.to_string_lossy().into_owned());
-                let mdl = self.mdl_offered && self.pattern().is_model();
+                // Whether Modaris takes a model that began here has never been tried.
+                let mdl = self.mdl_offered && self.pattern().is_model() && !self.pattern().is_own_model();
                 let Some(p) = self.ask.save_path(&name, mdl) else { return false };
                 if mdl && p.extension().is_some_and(|x| x.eq_ignore_ascii_case("mdl")) {
                     return self.save_mdl(p);
@@ -955,6 +985,35 @@ impl App {
                 }
             }
         });
+    }
+
+    /// Makes the new model, or gives the open one its new sizes. The window stays when something is wrong.
+    pub fn finish_sizing(&mut self) {
+        let Some(mut z) = self.sizing.take() else { return };
+        let done = z.read().and_then(|(sizes, base)| match &z.name {
+            Some(name) => {
+                let name = Some(name.trim()).filter(|n| !n.is_empty()).unwrap_or("New model");
+                let mut p = blank::model(name, &sizes, base)?;
+                p.new_sheet()?;
+                self.replace(p, None);
+                self.help = "New model. Draw its outlines with Straight and Semi Circular on page F1".into();
+                Ok(())
+            }
+            None => {
+                self.history.try_edit("Sizes", |p| p.set_sizes(&sizes, base))?;
+                self.nest = None;
+                self.nest_one = None;
+                self.help = "Sizes changed".into();
+                self.read_table();
+                Ok(())
+            }
+        });
+        if let Err(e) = done {
+            z.wrong = e;
+            self.sizing = Some(z);
+        } else {
+            self.fit_all();
+        }
     }
 
     /// A click on the desk at `at`, on the sheet `on`.
@@ -1085,7 +1144,13 @@ impl App {
 
     /// A click with one of the drawing tools.
     fn draw(&mut self, at: Pt, on: Option<Id>) {
-        let Some(sheet) = on else { return };
+        // A sheet is only as large as what is drawn on it, so a line may go on, or begin, beside it.
+        let beside = match self.tool {
+            Tool::Straight(Some(from)) => Some(from.sheet),
+            Tool::Straight(None) | Tool::Curve => self.curve.last().map(|l| l.sheet).or(self.pattern().current),
+            _ => None,
+        };
+        let Some(sheet) = on.or(beside) else { return };
         self.set_current(sheet);
         let reach = 8.0 / self.view.scale;
         let Some(here) = self.pattern().sheet(sheet).map(|s| s.from_desk(at)) else { return };
@@ -1095,13 +1160,9 @@ impl App {
             Tool::Notch => self.reshape("Notch", |p, _| p.add_notch(sheet, here, reach).map(|()| "Notch added".into())),
             Tool::Straight(None) => {
                 self.tool = Tool::Straight(Some(self.pattern().spot(sheet, here, reach)));
-                self.help = "Now click the other end. Esc stops".into();
+                self.help = "Now click the other end, or type how far away it is. Esc stops".into();
             }
-            Tool::Straight(Some(from)) => {
-                let to = self.pattern().spot(sheet, here, reach);
-                self.reshape("Straight", |p, _| p.add_line(&[from, to]).map(|()| "Line drawn".into()));
-                self.tool = Tool::Straight(None);
-            }
+            Tool::Straight(Some(from)) => self.draw_straight(from, self.pattern().spot(sheet, here, reach)),
             Tool::Curve => {
                 if self.curve.last().is_some_and(|l| l.sheet == sheet && l.at.dist(here) <= reach) {
                     return self.finish_curve();
@@ -1118,6 +1179,30 @@ impl App {
                 };
             }
             _ => {}
+        }
+    }
+
+    fn draw_straight(&mut self, from: Spot, to: Spot) {
+        self.reshape("Straight", |p, _| p.add_line(&[from, to]).map(|()| "Line drawn".into()));
+        self.tool = Tool::Straight(None);
+    }
+
+    /// Draws the line whose first end was clicked to the place at the typed distance.
+    pub fn draw_typed(&mut self) {
+        let Tool::Straight(Some(from)) = self.tool else { return };
+        // Nothing typed means no distance.
+        let [x, y] = [0, 1].map(|n| if self.by[n].trim().is_empty() { Some(0.0) } else { self.unit.read(&self.by[n]) });
+        let (Some(x), Some(y)) = (x, y) else {
+            self.help = "Type a number, for example 12.5 or -3".into();
+            return;
+        };
+        // Joins the line to a point that is exactly there.
+        let to = self.pattern().spot(from.sheet, from.at + Pt::new(x, y), 0.05);
+        self.draw_straight(from, to);
+        self.by = Default::default();
+        let end = self.pattern().sheet(to.sheet).map(|s| s.at + to.at - s.bounds().min);
+        if end.is_some_and(|p| !self.desk.contains(self.view.to_screen(self.desk, p))) {
+            self.fit_all();
         }
     }
 

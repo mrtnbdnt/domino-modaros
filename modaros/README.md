@@ -8,6 +8,9 @@ together with Domino-Marker Making.
 - Open Modaris models (`.MDL`) and DXF-AAMA/ASTM patterns, and save them as Modaros patterns (`.mdro`).
 - Save a model you opened from an `.MDL` as a new `.MDL` for Modaris: choose `.mdl` in the save window. The file is
   read back and compared in every size before it is kept. The file you opened is never changed.
+- **New patterns** (`File` > `New`): choose the sizes and the base size, or type your own. A pattern that starts here has
+  grading, seam allowances, pieces and all other tools, like an opened model. **Rename Sizes** (`F7`) changes the sizes
+  later.
 - Sheets: new, copy, delete, rename, arrange, next, previous, show only some.
 - Zoom with the mouse wheel, `>`, `<`, or a box (`Enter`). Hold the middle button to move around.
 - Show or hide curve points, notches, title blocks, the grid and the scale. Lengths in mm, cm or inches.
@@ -20,7 +23,8 @@ together with Domino-Marker Making.
   **Detach** (`F3`, then `)`): click a line close to a shared point to give it a point of its own.
 - **Deletion** (`F3`, then `Del`): click a point, a notch or a line to delete it. Modaros says so when something
   else still needs it.
-- **Straight** (`F1`, then `0`): click the two ends of a line. Click a point to join the line to it.
+- **Straight** (`F1`, then `0`): click the two ends of a line, or click one and type how far away the
+  other is in X and Y. Click a point to join the line to it. A line may run past the edge of its sheet.
 - **Curve** (`F1`, then `Shift+S`): click the points, then double-click or press Enter to finish. Esc drops the curve.
 - **Notch** (`F2`, then `c`): click on a line. The notch points into the piece.
 - **Cutting out a piece** (Seam: `F4`, then `o`): click inside each area of the drawing that belongs to the piece, give
@@ -43,10 +47,11 @@ together with Domino-Marker Making.
 
 The other line, piece, grading and measuring tools are in their places but answer "not ready yet".
 
-A pattern that did not start as an `.MDL` (new, or from a DXF) can only be saved as `.mdro`. New sheets, new layers and
+A pattern that did not start as an `.MDL` (new, or from a DXF) can only be saved as `.mdro`. New sheets of an opened model, new layers and
 new sheet names do not fit in the `.MDL` yet; Modaros tells you when it leaves something out.
 
-Models with pieces that were cut out in Modaros have not been opened in Modaris yet. Seam allowances can only be set on models opened from an `.MDL`.
+Models with pieces that were cut out in Modaros have not been opened in Modaris yet. Seam allowances cannot be set on
+patterns from a DXF.
 
 ## How well it matches Modaris
 

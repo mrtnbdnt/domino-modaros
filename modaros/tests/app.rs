@@ -423,3 +423,49 @@ fn a_model_is_saved_as_a_new_mdl() {
     a.run("save_as");
     assert!(d.join("c.mdl").exists() && a.history.dirty());
 }
+
+#[test]
+fn a_new_model_asks_for_its_sizes() {
+    let (mut a, _, _) = app("sizes");
+    assert!(a.pattern().is_own_model());
+    a.run("new");
+    let z = a.sizing.as_mut().unwrap();
+    (z.sizes, z.base) = ("36, 38, 40".into(), "S".into());
+    a.finish_sizing();
+    assert!(a.sizing.as_ref().unwrap().wrong.contains("base size"), "the window stays");
+    a.sizing.as_mut().unwrap().base = "38".into();
+    a.finish_sizing();
+    assert!(a.sizing.is_none() && a.pattern().sheets.len() == 1);
+    assert_eq!(a.sizes()[0].sizes.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(), ["36", "38", "40"]);
+    // The sizes can be changed, and that can be undone.
+    a.run("rename_sizes");
+    a.sizing.as_mut().unwrap().sizes = "34, 36, 38, 40".into();
+    a.finish_sizing();
+    assert_eq!(a.sizes()[0].sizes.len(), 4);
+    a.run("undo");
+    assert_eq!(a.sizes()[0].sizes.len(), 3);
+}
+
+#[test]
+fn lines_can_be_typed_and_drawn_beside_the_sheet() {
+    let (mut a, _, _) = app("typed");
+    a.run("new_sheet");
+    let id = a.pattern().sheets[0].id;
+    let ends = |a: &App, n: usize| match &a.pattern().sheets[0].objects[n].shape {
+        Shape::Line { pts, .. } => (pts[0].at, pts[1].at),
+        _ => panic!(),
+    };
+    a.run("straight");
+    a.click(Pt::new(50., 50.), Some(id));
+    a.by = ["1000".into(), "".into()];
+    a.draw_typed();
+    let (p, q) = ends(&a, 0);
+    assert_eq!(q - p, Pt::new(1000., 0.));
+    // From its end, well above the sheet.
+    a.run("straight");
+    let s = &a.pattern().sheets[0];
+    let end = s.at + q - s.bounds().min;
+    a.click(end, Some(id));
+    a.click(end + Pt::new(0., 700.), None);
+    assert_eq!(ends(&a, 1), (q, q + Pt::new(0., 700.)));
+}

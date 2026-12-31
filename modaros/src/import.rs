@@ -150,11 +150,17 @@ fn from_mdl(b: Vec<u8>, name: &str, size: Option<Step>) -> Result<Pattern, Strin
     if let Some(n) = model.and_then(|k| m.name_of(k)) {
         i.p.name = n;
     }
-    let geoms: Vec<i64> = m.of_kind("Geom").map(|(k, _)| k).collect();
+    let mut geoms: Vec<i64> = m.of_kind("Geom").map(|(k, _)| k).collect();
+    // The first sheet of a model that began in Modaros is not for the user.
+    let own = geoms.first().and_then(|&g| m.obj(g)).is_some_and(|g| m.sym(g.int("m")) == crate::blank::SAMPLES);
+    if own {
+        geoms.remove(0);
+    }
     for (gi, &g) in geoms.iter().enumerate() {
         let pieces: Vec<i64> = m.of_kind("Piec").filter(|(_, o)| o.int("Geom") == g).map(|(k, _)| k).collect();
         let piece_name = |k: i64, n: usize| m.name_of(k).unwrap_or_else(|| format!("piece {}", n + 1));
-        let one = pieces.len() == 1;
+        // In a model of our own a piece always has a sheet of its own, beside the drawing.
+        let one = pieces.len() == 1 && !own;
         let title = if one { piece_name(pieces[0], gi) } else { m.name_of(g).unwrap_or_else(|| format!("sheet {}", gi + 1)) };
         let sheet = i.p.add_sheet(&title);
         i.link(sheet, g);
@@ -226,7 +232,7 @@ fn from_mdl(b: Vec<u8>, name: &str, size: Option<Step>) -> Result<Pattern, Strin
             }
         }
     }
-    if i.p.sheets.is_empty() {
+    if i.p.sheets.is_empty() && !own {
         return Err("the model has no sheets.".into());
     }
 
@@ -244,7 +250,7 @@ fn from_mdl(b: Vec<u8>, name: &str, size: Option<Step>) -> Result<Pattern, Strin
         (&["Pli", "Deplie"], "Pleats and folds: kept, not shown yet"),
         (&["Phse", "Cout", "PaC"], "3D assembly: kept, not shown yet"),
     ] {
-        if kinds.iter().any(|k| has(k)) {
+        if !own && kinds.iter().any(|k| has(k)) {
             notes.push(text.to_string());
         }
     }

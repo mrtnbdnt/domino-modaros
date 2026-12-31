@@ -181,6 +181,34 @@ mod tests {
     }
 
     #[test]
+    fn a_pattern_that_was_started_in_modaros_comes_in_every_size() {
+        let sizes = ["S", "M", "L"].map(String::from);
+        let mut p = modaros::blank::model("t", &sizes, 1).unwrap();
+        p.new_sheet().unwrap();
+        let s = p.sheets[0].id;
+        let corners = [(0., 0.), (90., 0.), (90., 50.), (0., 50.)].map(|(x, y)| P::new(x, y));
+        for i in 0..4 {
+            let ends = [corners[i], corners[(i + 1) % 4]].map(|q| p.spot(s, q, 0.1));
+            p.add_line(&ends).unwrap();
+        }
+        p.set_seam(s, P::new(45., 0.), 1.0, (10., 10.)).unwrap();
+        let axis = modaros::grade::axes(&p.source.as_ref().unwrap().bytes, None).remove(0);
+        for q in [corners[1], corners[2]] {
+            let k = p.point_near(s, q, 1.0).unwrap();
+            let moves: Vec<_> = axis.sizes.iter().map(|z| modaros::grade::Move { step: z.step, x: 5. * z.step, y: 0. }).collect();
+            p.set_grading(k, &axis, &moves).unwrap();
+        }
+        p.cut_out(s, &[P::new(45., 25.)], "front").unwrap();
+        let mut set = setup(p, "t").unwrap();
+        assert_eq!(set.pieces, [PieceChoice { name: "front".into(), fabric: "".into(), single: 1, pairs: 0 }]);
+        set.sizes.iter_mut().for_each(|z| z.garments = 1);
+        let mut m = Marker::default();
+        assert_eq!(set.add_to(&mut m), Ok(3));
+        let boxes: Vec<_> = m.pieces.iter().map(|q| BBox::of(&q.outline)).map(|b| (b.width().round(), b.height().round())).collect();
+        assert_eq!(boxes, [(85., 60.), (90., 60.), (95., 60.)]);
+    }
+
+    #[test]
     fn nothing_chosen_is_said_and_changes_nothing() {
         let mut s = setup(drawn(), "t").unwrap();
         s.sizes[0].garments = 0;

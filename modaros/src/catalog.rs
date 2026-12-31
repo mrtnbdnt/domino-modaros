@@ -78,6 +78,7 @@ const READY: &[&str] = &[
     "piece_seam",
     // Seam allowance
     "display_seam_cut_lines", "cut_piece", "line_seam",
+    "rename_sizes",
     // F6
     "control", "nest", "equate",
     // Buttons under the tool column

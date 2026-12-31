@@ -2,6 +2,7 @@
 
 use super::{button, describe, Chosen, FONT};
 use crate::app::{App, Tool};
+use crate::blank::{read_sizes, RANGES};
 use crate::catalog::is_ready;
 use crate::glyph;
 use crate::lang::tr;
@@ -151,6 +152,55 @@ fn scroll_bars(app: &mut App, ui: &mut Ui, z: &Zones) {
     }
 }
 
+/// The window for the sizes of a model.
+fn sizing(app: &mut App, ctx: &egui::Context) {
+    let Some(z) = &mut app.sizing else { return };
+    let (mut ok, mut no) = ctx.input(|i| (i.key_pressed(egui::Key::Enter), i.key_pressed(egui::Key::Escape)));
+    let title = if z.name.is_some() { "New model" } else { "Sizes" };
+    egui::Window::new(tr(title)).collapsible(false).resizable(false).anchor(Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
+        egui::Grid::new("sizing").num_columns(2).spacing([8.0, 6.0]).show(ui, |ui| {
+            if let Some(name) = &mut z.name {
+                ui.label(tr("Name"));
+                ui.add(egui::TextEdit::singleline(name).desired_width(280.0));
+                ui.end_row();
+            }
+            ui.label(tr("Sizes"));
+            ui.vertical(|ui| {
+                ui.horizontal(|ui| {
+                    for (label, sizes, base) in RANGES {
+                        if ui.selectable_label(z.sizes == sizes, label).clicked() {
+                            (z.sizes, z.base) = (sizes.into(), base.into());
+                        }
+                    }
+                });
+                ui.add(egui::TextEdit::singleline(&mut z.sizes).desired_width(280.0));
+            });
+            ui.end_row();
+            ui.label(tr("Base size"));
+            ui.horizontal_wrapped(|ui| {
+                for s in read_sizes(&z.sizes).unwrap_or_default() {
+                    if ui.selectable_label(s.eq_ignore_ascii_case(z.base.trim()), &s).clicked() {
+                        z.base = s;
+                    }
+                }
+            });
+            ui.end_row();
+        });
+        if !z.wrong.is_empty() {
+            ui.colored_label(egui::Color32::from_rgb(255, 170, 120), tr(&z.wrong));
+        }
+        ui.horizontal(|ui| {
+            ok |= ui.button(tr("OK")).clicked();
+            no |= ui.button(tr("Cancel")).clicked();
+        });
+    });
+    if no {
+        app.sizing = None;
+    } else if ok {
+        app.finish_sizing();
+    }
+}
+
 /// Rename, version, and the list of things an opened file held that are not shown.
 pub fn windows(app: &mut App, ctx: &egui::Context) {
     let small = |t: &str| egui::Window::new(tr(t)).collapsible(false).resizable(false).anchor(Align2::CENTER_CENTER, [0.0, 0.0]);
@@ -173,10 +223,13 @@ pub fn windows(app: &mut App, ctx: &egui::Context) {
             app.finish_rename();
         }
     }
+    sizing(app, ctx);
     sizes(app, ctx);
-    if app.tool == Tool::Reshape && app.picked.is_some() && app.drag.is_none() {
+    let drawing = matches!(app.tool, Tool::Straight(Some(_)));
+    if drawing || app.tool == Tool::Reshape && app.picked.is_some() && app.drag.is_none() {
         let (mut ok, unit) = (false, app.unit.name());
-        egui::Window::new(tr("Move point")).collapsible(false).resizable(false).anchor(Align2::LEFT_TOP, app.desk.left_top().to_vec2() + egui::vec2(8.0, 8.0)).show(ctx, |ui| {
+        let (title, go) = if drawing { ("Line", "Draw") } else { ("Move point", "Move") };
+        egui::Window::new(tr(title)).collapsible(false).resizable(false).anchor(Align2::LEFT_TOP, app.desk.left_top().to_vec2() + egui::vec2(8.0, 8.0)).show(ctx, |ui| {
             ui.horizontal(|ui| {
                 for (n, name) in ["X", "Y"].into_iter().enumerate() {
                     ui.label(tr(name));
@@ -184,10 +237,12 @@ pub fn windows(app: &mut App, ctx: &egui::Context) {
                     ok |= t.lost_focus() && enter;
                 }
                 ui.label(unit);
-                ok |= ui.button(tr("Move")).clicked();
+                ok |= ui.button(tr(go)).clicked();
             });
         });
-        if ok {
+        if ok && drawing {
+            app.draw_typed();
+        } else if ok {
             app.move_typed();
         }
     }

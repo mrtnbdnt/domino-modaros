@@ -2,6 +2,7 @@
 pub mod app;
 pub mod area;
 pub mod assistant;
+pub mod blank;
 pub mod catalog;
 pub mod cloth;
 pub mod cutout;

@@ -330,7 +330,7 @@ impl Pattern {
     /// The record of the line at a place on a sheet.
     fn seam_line(&self, sheet: Id, at: Pt, reach: f64) -> Result<i64, String> {
         if self.sheet(sheet).is_none_or(|s| s.from.is_none()) {
-            return Err("Seam allowances are only possible on sheets of an opened .MDL for now".into());
+            return Err("This sheet does not belong to the model, so it cannot have seam allowances".into());
         }
         let o = self.line_near(sheet, at, reach).ok_or("No line here. Click on a line")?;
         o.rec.ok_or_else(|| "Click the line on the sheet this outline comes from".into())

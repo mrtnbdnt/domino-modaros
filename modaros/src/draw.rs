@@ -342,7 +342,7 @@ pub(crate) fn sheet_of(s: &Store, from: i64) -> Result<i64, String> {
 /// piece, so they can be put on that list. Otherwise at the end. Also returns whether there is a list.
 fn place(s: &Store, g: i64, after: &[i64]) -> (i64, bool) {
     let pieces: Vec<i64> = s.of_kind("Piec").into_iter().filter(|&k| s.int(k, "Geom") == g).collect();
-    let list = s.of_kind("IntPiec").into_iter().find(|&k| pieces == [s.int(k, "Piec")]);
+    let list = s.of_kind("IntPiec").into_iter().find(|&k| !crate::blank::is_own(s) && pieces == [s.int(k, "Piec")]);
     match list.filter(|&l| after.iter().all(|&k| k < l)) {
         Some(l) => (l, true),
         None => (s.last() as i64, false),
