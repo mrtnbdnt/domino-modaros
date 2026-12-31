@@ -472,7 +472,7 @@ dependencies = [
 
 [[package]]
 name = "domino-setup"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "eframe",
  "rfd",
@@ -1241,7 +1241,7 @@ dependencies = [
 
 [[package]]
 name = "modaros"
-version = "0.8.0"
+version = "0.8.1"
 dependencies = [
  "base64",
  "eframe",
