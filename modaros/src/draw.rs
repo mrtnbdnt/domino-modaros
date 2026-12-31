@@ -2,7 +2,7 @@
 //! same kind, so it has the layout and the settings the file already uses.
 
 use crate::edit::{At, Picked};
-use crate::geom::Pt;
+use crate::geom::{segment_distance, Pt};
 use crate::mdl::Model;
 use crate::mdl_geom::{smooth, Curve, Resolver};
 use crate::model::*;
@@ -233,7 +233,7 @@ fn unlist(s: &mut Store, k: i64) -> Result<(), String> {
 
 /// Deletes a record, and the rules that only it used. Works with the numbers from before the edit,
 /// because every deletion changes the numbers of later records.
-fn drop_record(s: &mut Store, was: i64) -> Result<(), String> {
+pub(crate) fn drop_record(s: &mut Store, was: i64) -> Result<(), String> {
     let k = s.now(was).ok_or("This is no longer in the model")?;
     let below: Vec<i64> = s.ints(k, "Loi").into_iter().chain(["Loi", "VLoi", "Reg", "VCurv"].map(|f| s.int(k, f))).chain(s.ints(k, "VLoi")).filter(|&n| n > 0).map(|n| s.was(n)).collect();
     s.remove(k)?;
@@ -409,11 +409,48 @@ fn inward(outlines: &[Vec<Pt>], at: Pt, along: f64) -> f64 {
     if into(FRAC_PI_2) && !into(-FRAC_PI_2) { FRAC_PI_2 } else { -FRAC_PI_2 }
 }
 
-fn notch_in_model(s: &mut Store, from: i64, line: i64, at: Pt, on: Option<i64>) -> Result<(), String> {
+/// The line behind the side of a piece that is nearest to a place.
+fn side_line(s: &Store, piece: i64, at: Pt) -> Result<i64, String> {
+    let rings: Vec<i64> = s.of_kind("Cont").into_iter().filter(|&k| s.int(k, "Piec") == piece).collect();
+    let sides: Vec<i64> = s.of_kind("Mrg").into_iter().filter(|&k| rings.contains(&s.int(k, "Cont"))).map(|k| s.int(k, "f")).filter(|&l| l > 0).collect();
+    let near = shapes(s, |_, r| Ok(sides.iter().filter_map(|&l| Some((r.curve(l).ok()?.locate(at).1, l))).min_by(|a, b| a.0.total_cmp(&b.0))))?;
+    near.map(|n| n.1).ok_or_else(|| "Put the notch on the sheet this outline comes from".into())
+}
+
+/// The lists of the pieces that have this place of a line on their outline.
+fn lists_at(s: &Store, g: i64, line: i64, at: Pt) -> Result<Vec<i64>, String> {
+    let uses = |piece: i64| s.of_kind("Mrg").into_iter().any(|k| [s.int(k, "f"), s.int(k, "d")].contains(&line) && s.int(s.int(k, "Cont"), "Piec") == piece);
+    let pieces: Vec<i64> = s.of_kind("Piec").into_iter().filter(|&k| s.int(k, "Geom") == g && uses(k)).collect();
+    let there = shapes(s, |_, r| {
+        let c = r.curve(line)?;
+        let q = c.at_dir(c.locate(at).0).0;
+        let on = |k: &i64| r.outline(*k).is_ok_and(|o| o.sides.iter().any(|l| l.windows(2).any(|w| segment_distance(q, w[0], w[1]) <= SAME)));
+        Ok(pieces.into_iter().filter(on).collect::<Vec<i64>>())
+    })?;
+    Ok(s.of_kind("IntPiec").into_iter().filter(|&l| there.contains(&s.int(l, "Piec"))).collect())
+}
+
+/// Puts a notch on a line of the drawing, and on every piece that has this place on its outline. On the sheet of a
+/// piece it goes on that piece only.
+fn notch_in_model(s: &mut Store, from: i64, line: Option<i64>, at: Pt, on: Option<i64>) -> Result<(), String> {
     check_whole(s)?;
-    let g = sheet_of(s, from)?;
+    let piece = (s.kind(from) == "Piec").then_some(from);
+    let g = piece.map_or_else(|| sheet_of(s, from), |k| Ok(s.int(k, "Geom")))?;
+    let line = match (line, piece) {
+        (Some(l), _) => l,
+        (None, Some(k)) => side_line(s, k, at)?,
+        (None, None) => return Err("Put the notch on the sheet this outline comes from".into()),
+    };
     let known: Vec<i64> = [line, g].into_iter().chain(on).collect();
-    let (mut before, listed) = place(s, g, &known);
+    let (end, listed) = place(s, g, &known);
+    let mut lists = match piece {
+        Some(k) => s.of_kind("IntPiec").into_iter().filter(|&l| s.int(l, "Piec") == k).collect(),
+        None if listed => vec![end],
+        None => lists_at(s, g, line, at)?,
+    };
+    lists.retain(|l| known.iter().all(|k| k < l));
+    let start = lists.iter().copied().min().unwrap_or(s.last() as i64);
+    let mut before = start;
     let (u, turn) = shapes(s, |m, r| {
         let c = r.curve(line)?;
         let at = on.map_or(Ok(at), |k| r.point(k))?;
@@ -446,8 +483,9 @@ fn notch_in_model(s: &mut Store, from: i64, line: i64, at: Pt, on: Option<i64>) 
     s.set_float(v, "a", turn)?;
     let k = s.add_like(cran, before)?;
     set_if(s, k, &[("Crb", line), ("Vect", v)])?;
-    if listed {
-        list_inside(s, before + 1, "Cri", k)?;
+    // Each list has moved up by the number of new records.
+    for l in lists {
+        list_inside(s, l + before + 1 - start, "Cri", k)?;
     }
     Ok(())
 }
@@ -496,7 +534,7 @@ impl Pattern {
     }
 
     /// Changes a sheet that has no model, without moving the rest of the drawing on the desk.
-    fn on_sheet<T>(&mut self, sheet: Id, f: impl FnOnce(&mut Sheet) -> Result<T, String>) -> Result<T, String> {
+    pub(crate) fn on_sheet<T>(&mut self, sheet: Id, f: impl FnOnce(&mut Sheet) -> Result<T, String>) -> Result<T, String> {
         let s = self.sheet_mut(sheet).ok_or("The sheet is gone")?;
         let low = s.bounds().min;
         let r = f(s)?;
@@ -609,7 +647,7 @@ impl Pattern {
         self.own_object(first.sheet, Shape::Line { pts, closed: false })
     }
 
-    fn own_object(&mut self, sheet: Id, shape: Shape) -> Result<(), String> {
+    pub(crate) fn own_object(&mut self, sheet: Id, shape: Shape) -> Result<(), String> {
         let empty = self.sheet(sheet).ok_or("The sheet is gone")?.objects.is_empty();
         let low = self.sheet(sheet).map(|s| s.bounds().min).unwrap_or_default();
         self.add_object(sheet, shape).ok_or("The sheet is gone")?;
@@ -625,7 +663,7 @@ impl Pattern {
         let Shape::Line { pts, closed } = &o.shape else { return Err("Click on a line".into()) };
         let c = curve_of(pts, *closed);
         if let Some(from) = self.drawn_from(sheet) {
-            let line = o.rec.ok_or("Put the notch on the sheet this outline comes from")?;
+            let line = o.rec;
             let on = pts.iter().filter(|q| q.at.dist(at) <= reach).min_by(|a, b| a.at.dist(at).total_cmp(&b.at.dist(at))).and_then(|q| q.rec);
             return self.edit_model(|s| notch_in_model(s, from, line, at, on));
         }

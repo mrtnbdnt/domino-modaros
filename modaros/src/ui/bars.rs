@@ -67,6 +67,7 @@ pub fn show(app: &mut App, ui: &mut Ui, z: &Zones) -> Chosen {
             Tool::Attach(_) => "attach",
             Tool::Detach => "detach",
             Tool::CutOut => "piece_seam",
+            Tool::Grain(_) => "industrialisation_axis",
             Tool::Compare => "assistant",
             _ => "hand",
         };
@@ -152,6 +153,45 @@ fn scroll_bars(app: &mut App, ui: &mut Ui, z: &Zones) {
     }
 }
 
+/// The window for how many of each piece a garment needs.
+fn quantities(app: &mut App, ctx: &egui::Context) {
+    let Some(w) = &mut app.quantities else { return };
+    let (mut ok, mut no) = ctx.input(|i| (i.key_pressed(egui::Key::Enter), i.key_pressed(egui::Key::Escape)));
+    egui::Window::new(tr("Variant")).collapsible(false).resizable(false).anchor(Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
+        ui.label(tr("How many of each piece one garment needs"));
+        egui::ScrollArea::vertical().max_height(420.0).show(ui, |ui| {
+            egui::Grid::new("quantities").num_columns(4).striped(true).spacing([10.0, 4.0]).show(ui, |ui| {
+                for t in ["Piece", "Single", "Pairs", "Cloth"] {
+                    ui.label(tr(t));
+                }
+                ui.end_row();
+                for r in &mut w.rows {
+                    ui.label(&r.of.name);
+                    for (n, wide) in [50.0, 50.0, 90.0].into_iter().enumerate() {
+                        ui.add(egui::TextEdit::singleline(&mut r.cells[n]).desired_width(wide));
+                    }
+                    ui.end_row();
+                }
+            });
+        });
+        ui.label(tr("Pairs are cut left and right. One pair is two pieces"));
+        if !w.wrong.is_empty() {
+            ui.colored_label(WRONG, tr(&w.wrong));
+        }
+        ui.horizontal(|ui| {
+            ok |= ui.button(tr("OK")).clicked();
+            no |= ui.button(tr("Cancel")).clicked();
+        });
+    });
+    if no {
+        app.quantities = None;
+    } else if ok {
+        app.finish_quantities();
+    }
+}
+
+const WRONG: Color32 = Color32::from_rgb(255, 170, 120);
+
 /// The window for the sizes of a model.
 fn sizing(app: &mut App, ctx: &egui::Context) {
     let Some(z) = &mut app.sizing else { return };
@@ -187,7 +227,7 @@ fn sizing(app: &mut App, ctx: &egui::Context) {
             ui.end_row();
         });
         if !z.wrong.is_empty() {
-            ui.colored_label(egui::Color32::from_rgb(255, 170, 120), tr(&z.wrong));
+            ui.colored_label(WRONG, tr(&z.wrong));
         }
         ui.horizontal(|ui| {
             ok |= ui.button(tr("OK")).clicked();
@@ -224,6 +264,7 @@ pub fn windows(app: &mut App, ctx: &egui::Context) {
         }
     }
     sizing(app, ctx);
+    quantities(app, ctx);
     sizes(app, ctx);
     let drawing = matches!(app.tool, Tool::Straight(Some(_)));
     if drawing || app.tool == Tool::Reshape && app.picked.is_some() && app.drag.is_none() {

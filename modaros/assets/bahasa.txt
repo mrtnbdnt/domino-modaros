@@ -814,7 +814,7 @@ it was made by a newer version of Modaros. = berkas ini dibuat oleh Modaros vers
 the model file is cut short = berkas modelnya terpotong
 WARNING: this file looks cut short. Sheets and lines may be missing. Get a complete copy before you work on it. = PERINGATAN: berkas ini tampaknya terpotong. Lembar dan garis mungkin hilang. Cari salinan lengkapnya sebelum dikerjakan.
 Grading: press F9 to see all sizes = Grading: tekan F9 untuk melihat semua size
-Variants: kept, not editable yet = Varian: disimpan, belum bisa diubah
+Variants: only the first one is shown, under Variant (F8) = Varian: hanya yang pertama ditampilkan, di Varian (F8)
 Measurements: kept, not shown yet = Pengukuran: disimpan, belum ditampilkan
 Pleats and folds: kept, not shown yet = Rempel dan lipatan: disimpan, belum ditampilkan
 3D assembly: kept, not shown yet = Rakitan 3D: disimpan, belum ditampilkan
@@ -876,3 +876,24 @@ This model has no sheet that a new one can be made like = Model ini tidak punya 
 This model cannot take a new name = Model ini tidak bisa menerima nama baru
 Sizes changed = Size sudah diubah
 New model. Draw its outlines with Straight and Semi Circular on page F1 = Model baru. Gambar garis tepinya dengan Lurus dan Setengah Lingkaran di halaman F1
+
+# ---- Grain line and quantities
+
+Click one end of the grain line on a piece = Klik satu ujung arah serat di sebuah potongan
+Click on a piece. This sheet is a drawing; cut a piece out of it first (F4, Seam) = Klik sebuah potongan. Lembar ini gambar; buat potongannya dulu (F4, Kampuh)
+Now click the other end. A line that is nearly level or upright is made exactly so. Esc stops = Sekarang klik ujung satunya. Garis yang hampir datar atau tegak akan diluruskan. Esc untuk berhenti
+Grain line drawn = Arah serat sudah digambar
+The two ends of a grain line cannot be at the same place = Kedua ujung arah serat tidak boleh di tempat yang sama
+This model has no grain line to make a new one like = Model ini tidak punya arah serat untuk dicontoh
+How many of each piece one garment needs = Berapa banyak tiap potongan untuk satu baju
+Single = Tunggal
+Pairs = Pasang
+Cloth = Kain
+Pairs are cut left and right. One pair is two pieces = Pasangan dipotong kiri dan kanan. Satu pasang berarti dua potong
+Quantities kept. Domino uses them = Jumlah disimpan. Domino memakainya
+Type whole numbers, for example 1 or 2 = Ketik angka bulat, misalnya 1 atau 2
+This model has no variant that can hold the quantities = Model ini tidak punya varian untuk menyimpan jumlah
+Quantities are only kept in a model. Give them in Domino for this pattern = Jumlah hanya bisa disimpan di model. Untuk pola ini, isi di Domino
+There are no pieces yet. Cut one out of the drawing first (F4, Seam) = Belum ada potongan. Buat dulu dari gambar (F4, Kampuh)
+A garment can have at most {} of a piece = Satu baju paling banyak memakai {} dari satu potongan
+The code of a cloth can have at most 20 letters = Kode kain paling panjang 20 huruf

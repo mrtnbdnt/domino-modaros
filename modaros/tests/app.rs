@@ -469,3 +469,41 @@ fn lines_can_be_typed_and_drawn_beside_the_sheet() {
     a.click(end + Pt::new(0., 700.), None);
     assert_eq!(ends(&a, 1), (q, q + Pt::new(0., 700.)));
 }
+
+#[test]
+fn grain_lines_and_quantities_with_the_tools() {
+    let (mut a, _, _) = app("grain");
+    a.run("new_sheet");
+    a.run("variant");
+    assert!(a.quantities.is_none() && a.help.contains("no pieces"));
+    let id = a.pattern().sheets[0].id;
+    a.history.edit("t", |p| {
+        let q = [(0., 0.), (200., 0.), (200., 100.), (0., 100.)].map(|(x, y)| Pt::new(x, y));
+        for i in 0..4 {
+            let ends = [q[i], q[(i + 1) % 4]].map(|q| p.spot(id, q, 0.1));
+            p.add_line(&ends).unwrap();
+        }
+        p.cut_out(id, &[Pt::new(100., 50.)], "front").unwrap();
+    });
+    a.run("industrialisation_axis");
+    let desk = |a: &App, n: usize, x: f64, y: f64| { let s = &a.pattern().sheets[n]; s.at + Pt::new(x, y) - s.bounds().min };
+    let p = desk(&a, 0, 50., 50.);
+    a.click(p, Some(id));
+    assert!(a.help.contains("drawing"));
+    let front = a.pattern().sheets[1].id;
+    let (p, q) = (desk(&a, 1, 100., 20.), desk(&a, 1, 101., 80.));
+    a.click(p, Some(front));
+    a.click(q, None);
+    assert_eq!(a.help, "Grain line drawn");
+    a.run("variant");
+    a.quantities.as_mut().unwrap().rows[0].cells = ["".into(), "one".into(), "A".into()];
+    a.finish_quantities();
+    assert!(a.quantities.as_ref().unwrap().wrong.contains("whole numbers"));
+    a.quantities.as_mut().unwrap().rows[0].cells[1] = "1".into();
+    a.finish_quantities();
+    assert!(a.quantities.is_none());
+    let l = a.pattern().quantities().unwrap();
+    assert_eq!((l[0].single, l[0].pairs, l[0].fabric.as_str()), (0, 1, "A"));
+    a.run("undo");
+    assert_eq!(a.pattern().quantities().unwrap()[0].single, 1);
+}

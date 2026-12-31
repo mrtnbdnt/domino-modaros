@@ -225,3 +225,102 @@ fn p_bytes() -> Vec<u8> {
 fn a_picked_point_is_a_record() {
     assert!(matches!(at(&drawn(), 500., 300.).at, At::Rec(_)));
 }
+
+fn grains(p: &Pattern, sheet: usize) -> Vec<(Pt, Pt)> {
+    p.sheets[sheet].objects.iter().filter_map(|o| if let Shape::Grain { a, b } = o.shape { Some((a, b)) } else { None }).collect()
+}
+fn notches(p: &Pattern, sheet: usize) -> Vec<Pt> {
+    p.sheets[sheet].objects.iter().filter_map(|o| if let Shape::Notch { at, .. } = o.shape { Some(at) } else { None }).collect()
+}
+/// The drawing cut into a lower and an upper piece.
+fn two() -> Pattern {
+    let mut p = drawn();
+    line(&mut p, &[(500., 350.), (700., 350.)]);
+    let s = p.sheets[0].id;
+    p.cut_out(s, &[Pt::new(600., 320.)], "low").unwrap();
+    p.cut_out(s, &[Pt::new(600., 380.)], "high").unwrap();
+    p
+}
+
+#[test]
+fn a_new_piece_has_a_level_grain_line_that_can_be_changed() {
+    let mut p = two();
+    assert_eq!((grains(&p, 0).len(), grains(&p, 1).len(), grains(&p, 2).len()), (0, 1, 1));
+    let (a, b) = grains(&p, 1)[0];
+    assert!(a.y == b.y && a.x < b.x);
+    // The ends are not loose points on the drawing.
+    let loose = |q: Pt| p.sheets.iter().flat_map(|s| &s.objects).any(|o| matches!(o.shape, Shape::Point(k) if k.dist(q) < 0.01));
+    assert!(!loose(a) && !loose(b));
+    let id = p.sheets[1].id;
+    let records = |p: &Pattern| Store::parse(&p.source.as_ref().unwrap().bytes).unwrap().last();
+    let was = records(&p);
+    for _ in 0..3 {
+        p.set_grain(id, Pt::new(600., 310.), Pt::new(601., 340.)).unwrap();
+        let (a, b) = grains(&p, 1)[0];
+        assert!((a.x - b.x).abs() < 1e-3 && a.y < b.y, "{a:?} {b:?}");
+        assert_eq!((grains(&p, 1).len(), grains(&p, 2).len(), records(&p)), (1, 1, was), "the old one is gone");
+    }
+    // It turns this piece on the cloth, and no other.
+    assert!((width(&p, "low", "M") - 50.).abs() < 0.01);
+    assert!((width(&p, "high", "M") - 200.).abs() < 0.01);
+    assert!(p.set_grain(p.sheets[0].id, Pt::new(0., 0.), Pt::new(50., 0.)).is_err(), "a drawing has none");
+    assert!(p.set_grain(id, Pt::new(0., 0.), Pt::new(1., 0.)).is_err());
+    assert!(p.source.as_ref().unwrap().not_understood.is_empty());
+}
+
+#[test]
+fn only_a_nearly_straight_grain_line_is_straightened() {
+    use modaros::grain::straighten;
+    let o = Pt::new(0., 0.);
+    let (a, b) = straighten(o, Pt::new(-3., -100.));
+    assert!((a.x - b.x).abs() < 1e-9 && b.y < a.y);
+    let (a, b) = straighten(o, Pt::new(100., 97.));
+    assert!(((b.y - a.y) - (b.x - a.x)).abs() < 1e-9);
+    assert_eq!(straighten(o, Pt::new(100., 20.)), (o, Pt::new(100., 20.)));
+}
+
+#[test]
+fn quantities_are_kept_and_reach_the_cutting_room() {
+    let mut p = two();
+    let mut l = p.quantities().unwrap();
+    assert_eq!(l.iter().map(|q| (q.name.as_str(), q.single, q.pairs, q.fabric.as_str())).collect::<Vec<_>>(), [("low", 1, 0, ""), ("high", 1, 0, "")]);
+    (l[0].single, l[0].pairs, l[0].fabric) = (0, 2, "Lining".into());
+    p.set_quantities(&l).unwrap();
+    assert_eq!(p.quantities().unwrap(), l);
+    let all = |p: &Pattern| cloth::parts(p, &names(&["L"])).unwrap()[0].1.iter().map(|q| (q.name.clone(), q.single, q.pairs, q.fabric.clone())).collect::<Vec<_>>();
+    assert_eq!(all(&p), [("low".to_string(), 0, 2, "Lining".to_string()), ("high".to_string(), 1, 0, "".to_string())]);
+    // Changed again, both this time.
+    (l[0].fabric, l[1].single, l[1].fabric) = ("".into(), 3, "Main".into());
+    p.set_quantities(&l).unwrap();
+    assert_eq!(p.quantities().unwrap(), l);
+    // Later work leaves them alone.
+    p.move_point(at(&p, 500., 300.), Pt::new(-5., 0.)).unwrap();
+    p.set_grain(p.sheets[1].id, Pt::new(600., 310.), Pt::new(600., 340.)).unwrap();
+    assert_eq!(p.quantities().unwrap(), l);
+    l[0].single = 100;
+    assert!(p.clone().set_quantities(&l).is_err());
+    assert!(new(&["S", "M"], 0).quantities().unwrap_err().contains("no pieces"));
+}
+
+#[test]
+fn a_notch_reaches_the_pieces_that_have_its_place() {
+    let mut p = two();
+    let (s, low, high) = (p.sheets[0].id, p.sheets[1].id, p.sheets[2].id);
+    let count = |p: &Pattern| [0, 1, 2].map(|n| notches(p, n).len());
+    // On the shared line, on the bottom, and on the lower half of a side that both have.
+    p.add_notch(s, Pt::new(600., 350.), NEAR).unwrap();
+    assert_eq!(count(&p), [1, 1, 1]);
+    p.add_notch(s, Pt::new(550., 300.), NEAR).unwrap();
+    assert_eq!(count(&p), [2, 2, 1]);
+    p.add_notch(s, Pt::new(700., 325.), NEAR).unwrap();
+    assert_eq!(count(&p), [3, 3, 1]);
+    // On the sheet of a piece it is for that piece only.
+    p.add_notch(high, Pt::new(650., 350.), NEAR).unwrap();
+    assert_eq!(count(&p), [4, 3, 2]);
+    assert!(notches(&p, 2).iter().any(|q| q.dist(Pt::new(650., 350.)) < 0.01));
+    // Deleting takes it from everywhere.
+    p.delete_at(low, Pt::new(550., 302.), NEAR).unwrap();
+    assert_eq!(count(&p), [3, 2, 2]);
+    assert!(p.source.as_ref().unwrap().not_understood.is_empty());
+    assert_eq!(Store::parse(&p.source.as_ref().unwrap().bytes).unwrap().forward_links(), 0);
+}

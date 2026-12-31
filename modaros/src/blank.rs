@@ -168,6 +168,16 @@ fn bytes(sizes: &[String], base: usize) -> Vec<u8> {
         m.rec("Mrg", &[("Cont", I(c)), ("VCout", I(0)), ("Vther", I(0)), ("d", I(0)), ("f", I(l[i])), ("ld", I(p[i])), ("lf", I(p[(i + 1) % 4])), ("od", S(USUAL)), ("of", S(USUAL))]);
     }
     m.rec("IntPiec", &[("Ci", L(&[])), ("Cri", L(&[notch])), ("Pi", L(&[])), ("Pli", L(&[])), ("sens", N(&[0])), ("Piec", I(pc))]);
+    // Its grain line, and its place in the variant with no copies.
+    let v = m.rec("Vect", &[("Geom", I(g)), ("Lieu", I(p[0])), ("Vect", I(0)), ("c", I(p[1])), ("a", F(0.))]);
+    m.rec("Rep", &[("Piec", I(pc)), ("Vect", I(v)), ("m", S("base")), ("n", S("DF"))]);
+    let var = m.rec("Var", &[("Mod", I(md)), ("SyEv", I(sy))]);
+    let part = m.rec("Cmp", &[("Piec", I(pc))]);
+    let article = m.rec("ArtP", &[("Cmp", I(part)), ("Var", I(var))]);
+    for f in ["#nb_p_s", "#nb_p_d", "#nb_p_dy"] {
+        m.rec("Chp", &[("ent", N1(0)), ("nom", S(f)), ("ref", I(article))]);
+    }
+    m.rec("Chp", &[("ch", S(" ")), ("nom", S("#ttiss")), ("ref", I(article))]);
     m.rec("Chp", &[("ch", S("SAMPLE")), ("nom", S("#nom")), ("ref", I(pc))]);
     m.rec("NId", &[("id", N(&[])), ("ref", L(&[]))]);
     m.b
@@ -200,6 +210,11 @@ pub fn sizes_of(p: &Pattern) -> Result<(Vec<String>, usize), String> {
 }
 
 const NOT_OWN: &str = "Only the sizes of a pattern that was started in Modaros can be changed for now";
+
+/// The same for a file that is only read.
+pub(crate) fn is_own_file(m: &crate::mdl::Model) -> bool {
+    m.of_kind("Geom").next().is_some_and(|(_, g)| m.sym(g.int("m")) == SAMPLES)
+}
 
 /// Whether these are the records of a model that began in Modaros.
 pub(crate) fn is_own(s: &Store) -> bool {

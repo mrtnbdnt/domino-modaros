@@ -75,7 +75,7 @@ pub fn show(app: &mut App, ui: &mut Ui, z: &Zones) {
     if matches!(app.tool, Tool::Grade | Tool::Equate(_) | Tool::Attach(Some(_))) {
         picked(app, &p, None);
     }
-    if let (Tool::Straight(Some(from)), Some(m)) = (app.tool, mouse) {
+    if let (Tool::Straight(Some(from)) | Tool::Grain(Some(from)), Some(m)) = (app.tool, mouse) {
         if let Some(s) = app.pattern().sheet(from.sheet) {
             let a = app.view.to_screen(d, s.to_desk(from.at));
             p.line_segment([a, m], Stroke::new(1.0, theme::WARN));

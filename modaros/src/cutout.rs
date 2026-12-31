@@ -4,6 +4,7 @@
 use crate::area::{self, Side};
 use crate::draw::{add_point, check_whole, curve_of, pattern_for, set_if, shapes, sheet_of};
 use crate::geom::{self, Pt};
+use crate::{blank, grain};
 use crate::model::*;
 use crate::store::Store;
 
@@ -16,6 +17,13 @@ const NO_LIKE: &str = "This model has no piece that a new one can be made like";
 
 fn outline(sides: &[Side]) -> Vec<Pt> {
     sides.iter().flat_map(|s| s.pts[..s.pts.len() - 1].iter().copied()).collect()
+}
+
+/// A level grain line inside a new piece, for the user to change.
+fn level(path: &[Pt]) -> (Pt, Pt) {
+    let mid = geom::interior_point(path).unwrap_or(path[0]);
+    let half = geom::BBox::of(path).width() * 0.15;
+    (Pt::new(mid.x - half, mid.y), Pt::new(mid.x + half, mid.y))
 }
 
 /// The point where side `b` begins and side `a` ends: one that is there, or a new one where the lines cross.
@@ -125,6 +133,10 @@ fn piece_in_model(s: &mut Store, from: i64, sides: &[(i64, Side)], name: &str) -
     let k = add(s, title)?;
     s.set_int(k, "ref", new)?;
     s.set_int(k, "ch", word)?;
+    if blank::is_own(s) {
+        let (a, b) = level(&outline(&sides.iter().map(|s| s.1.clone()).collect::<Vec<_>>()));
+        grain::set_in_model(s, new, a, b)?;
+    }
 
     // Read it back: every line has its own way of being followed, and only the same area will do.
     let want = geom::area(&sides.iter().flat_map(|(_, s)| s.pts[..s.pts.len() - 1].iter().copied()).collect::<Vec<_>>());
@@ -200,12 +212,10 @@ impl Pattern {
         }
         let all: Vec<Side> = sides.into_iter().map(|s| s.1).collect();
         let path = outline(&all);
-        let b = geom::BBox::of(&path);
-        let mid = geom::interior_point(&path).unwrap_or(path[0]);
         let id = self.add_sheet(name);
         self.add_object(id, Shape::Line { pts: path.iter().map(|&at| LinePt { at, corner: true, rec: None }).collect(), closed: true });
-        let half = b.width() * 0.15;
-        self.add_object(id, Shape::Grain { a: Pt::new(mid.x - half, mid.y), b: Pt::new(mid.x + half, mid.y) });
+        let (a, b) = level(&path);
+        self.add_object(id, Shape::Grain { a, b });
         Ok(())
     }
 }

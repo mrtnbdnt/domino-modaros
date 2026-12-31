@@ -8,6 +8,7 @@ use crate::edit::Picked;
 use crate::geom::{BBox, Pt};
 use crate::grade::{self, Axis, Move};
 use crate::layout::Bars;
+use crate::quantity::Quantity;
 use crate::model::{History, Id, Pattern, Sheet, MARGIN};
 use crate::{blank, file, import, mdl_file};
 use eframe::egui::{pos2, vec2, Event, Key, Modifiers, Pos2, Rect};
@@ -214,12 +215,14 @@ pub enum Tool {
     Detach,
     /// Cutting a piece out of a drawing; the places clicked so far are in `App::cutting`.
     CutOut,
+    /// Drawing the grain line of a piece; holds the first end.
+    Grain(Option<Spot>),
 }
 
 impl Tool {
     /// Whether the points of the lines are shown to be clicked.
     pub fn uses_points(self) -> bool {
-        matches!(self, Tool::Reshape | Tool::Grade | Tool::Equate(_) | Tool::Insert | Tool::Delete | Tool::Notch | Tool::Straight(_) | Tool::Curve | Tool::Attach(_) | Tool::Detach)
+        matches!(self, Tool::Reshape | Tool::Grade | Tool::Equate(_) | Tool::Insert | Tool::Delete | Tool::Notch | Tool::Straight(_) | Tool::Curve | Tool::Attach(_) | Tool::Detach | Tool::Grain(_))
     }
 }
 
@@ -251,6 +254,19 @@ pub struct Seam {
     pub sheet: Id,
     pub at: Pt,
     pub wide: [String; 2],
+}
+
+/// The quantities of the pieces, as they are being typed.
+pub struct Quantities {
+    pub rows: Vec<Row>,
+    /// Why they were not accepted.
+    pub wrong: String,
+}
+
+pub struct Row {
+    pub of: Quantity,
+    /// Single copies, pairs and cloth.
+    pub cells: [String; 3],
 }
 
 /// A piece that is being cut out of a drawing.
@@ -358,6 +374,7 @@ pub struct App {
     pub assistant: Assistant,
     pub seam: Option<Seam>,
     pub cutting: Option<Cutting>,
+    pub quantities: Option<Quantities>,
     ask: Box<dyn Ask>,
     recovery: PathBuf,
     running: Option<std::fs::File>,
@@ -510,6 +527,11 @@ fn action(id: &str) -> Option<Act> {
         "attach" => |a| a.take_up(Tool::Attach(None), "Click the end of a line, then the point it should go to"),
         "detach" => |a| a.take_up(Tool::Detach, "Click a line close to the point it shares with another line"),
         "piece_seam" => |a| a.take_up(Tool::CutOut, "Click inside each area of the piece. Enter makes the piece, Esc stops"),
+        "industrialisation_axis" => |a| a.take_up(Tool::Grain(None), "Click one end of the grain line on a piece"),
+        "variant" => |a| match a.pattern().quantities() {
+            Ok(l) => a.quantities = Some(Quantities { rows: l.into_iter().map(|q| Row { cells: [q.single.to_string(), q.pairs.to_string(), q.fabric.clone()], of: q }).collect(), wrong: String::new() }),
+            Err(e) => a.help = e,
+        },
         "line_seam" => |a| a.take_up(Tool::Seam, "Click a line to set its seam allowance"),
         "notches" => |a| a.show.notches ^= true,
         "title_block" => |a| a.show.titles ^= true,
@@ -603,6 +625,7 @@ impl App {
             assistant: Assistant::default(),
             seam: None,
             cutting: None,
+            quantities: None,
             rename: None,
             sizing: None,
             picked: None,
@@ -792,6 +815,9 @@ impl App {
         if matches!(self.tool, Tool::Straight(Some(_))) {
             self.tool = Tool::Straight(None);
         }
+        if matches!(self.tool, Tool::Grain(Some(_))) {
+            self.tool = Tool::Grain(None);
+        }
         if self.picked.is_some_and(|k| self.pattern().position(k).is_none()) {
             self.picked = None;
         }
@@ -830,6 +856,7 @@ impl App {
         self.notes.clear();
         self.rename = None;
         self.sizing = None;
+        self.quantities = None;
         self.picked = None;
         self.drag = None;
         self.table = None;
@@ -1016,6 +1043,25 @@ impl App {
         }
     }
 
+    /// Keeps the typed quantities. The window stays when something is wrong.
+    pub fn finish_quantities(&mut self) {
+        let Some(mut w) = self.quantities.take() else { return };
+        let number = |t: &str| if t.trim().is_empty() { Some(0) } else { t.trim().parse::<u32>().ok() };
+        let read = |r: &Row| Some(Quantity { single: number(&r.cells[0])?, pairs: number(&r.cells[1])?, fabric: r.cells[2].trim().to_string(), ..r.of.clone() });
+        let all: Option<Vec<Quantity>> = w.rows.iter().map(read).collect();
+        let done = all.ok_or("Type whole numbers, for example 1 or 2".to_string()).and_then(|l| {
+            let same = l.iter().zip(&w.rows).all(|(q, r)| *q == r.of);
+            if same { Ok(()) } else { self.history.try_edit("Variant", |p| p.set_quantities(&l)) }
+        });
+        match done {
+            Ok(()) => self.help = "Quantities kept. Domino uses them".into(),
+            Err(e) => {
+                w.wrong = e;
+                self.quantities = Some(w);
+            }
+        }
+    }
+
     /// A click on the desk at `at`, on the sheet `on`.
     pub fn click(&mut self, at: Pt, on: Option<Id>) {
         match self.tool {
@@ -1086,7 +1132,7 @@ impl App {
                     self.equate(from);
                 }
             }
-            Tool::Insert | Tool::Delete | Tool::Notch | Tool::Straight(_) | Tool::Curve => self.draw(at, on),
+            Tool::Insert | Tool::Delete | Tool::Notch | Tool::Straight(_) | Tool::Curve | Tool::Grain(_) => self.draw(at, on),
         }
     }
 
@@ -1146,10 +1192,12 @@ impl App {
     fn draw(&mut self, at: Pt, on: Option<Id>) {
         // A sheet is only as large as what is drawn on it, so a line may go on, or begin, beside it.
         let beside = match self.tool {
-            Tool::Straight(Some(from)) => Some(from.sheet),
+            Tool::Straight(Some(from)) | Tool::Grain(Some(from)) => Some(from.sheet),
             Tool::Straight(None) | Tool::Curve => self.curve.last().map(|l| l.sheet).or(self.pattern().current),
             _ => None,
         };
+        // A grain line stays on its piece, also where another sheet lies under the mouse.
+        let on = if let Tool::Grain(Some(from)) = self.tool { Some(from.sheet) } else { on };
         let Some(sheet) = on.or(beside) else { return };
         self.set_current(sheet);
         let reach = 8.0 / self.view.scale;
@@ -1161,6 +1209,19 @@ impl App {
             Tool::Straight(None) => {
                 self.tool = Tool::Straight(Some(self.pattern().spot(sheet, here, reach)));
                 self.help = "Now click the other end, or type how far away it is. Esc stops".into();
+            }
+            Tool::Grain(None) => {
+                if self.pattern().sheet(sheet).is_some_and(|s| s.from.is_some() && s.piece.is_none()) {
+                    self.help = "Click on a piece. This sheet is a drawing; cut a piece out of it first (F4, Seam)".into();
+                    return;
+                }
+                self.tool = Tool::Grain(Some(self.pattern().spot(sheet, here, reach)));
+                self.help = "Now click the other end. A line that is nearly level or upright is made exactly so. Esc stops".into();
+            }
+            Tool::Grain(Some(from)) => {
+                let to = self.pattern().spot(sheet, here, reach);
+                self.reshape("Grain line", |p, _| p.set_grain(sheet, from.at, to.at).map(|()| "Grain line drawn".into()));
+                self.tool = Tool::Grain(None);
             }
             Tool::Straight(Some(from)) => self.draw_straight(from, self.pattern().spot(sheet, here, reach)),
             Tool::Curve => {

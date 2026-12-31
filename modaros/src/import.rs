@@ -152,7 +152,7 @@ fn from_mdl(b: Vec<u8>, name: &str, size: Option<Step>) -> Result<Pattern, Strin
     }
     let mut geoms: Vec<i64> = m.of_kind("Geom").map(|(k, _)| k).collect();
     // The first sheet of a model that began in Modaros is not for the user.
-    let own = geoms.first().and_then(|&g| m.obj(g)).is_some_and(|g| m.sym(g.int("m")) == crate::blank::SAMPLES);
+    let own = crate::blank::is_own_file(&m);
     if own {
         geoms.remove(0);
     }
@@ -245,7 +245,6 @@ fn from_mdl(b: Vec<u8>, name: &str, size: Option<Step>) -> Result<Pattern, Strin
     }
     for (kinds, text) in [
         (&["Loi"][..], "Grading: press F9 to see all sizes"),
-        (&["ArtP", "Var"], "Variants: kept, not editable yet"),
         (&["Mes", "Cit", "Bar", "Ligne", "Ev"], "Measurements: kept, not shown yet"),
         (&["Pli", "Deplie"], "Pleats and folds: kept, not shown yet"),
         (&["Phse", "Cout", "PaC"], "3D assembly: kept, not shown yet"),
@@ -253,6 +252,9 @@ fn from_mdl(b: Vec<u8>, name: &str, size: Option<Step>) -> Result<Pattern, Strin
         if !own && kinds.iter().any(|k| has(k)) {
             notes.push(text.to_string());
         }
+    }
+    if !own && m.of_kind("Var").count() > 1 {
+        notes.push("Variants: only the first one is shown, under Variant (F8)".into());
     }
     const KNOWN: &str = " Mod Geom Piec Cont Mrg Lieu Crb Sc CrTr PsP Bz PgA PgC Vect Transpo Cran OCran Rep IntPiec Chp Reg Loi VCout Fini Dec ArtP Var Mes Cit Bar Ligne Ev Pli Deplie Phse Cout PaC Tail TlS Ech TEvol SyEv VCurv Cmp NId CompatMod Rep_Mes CorT TevMod OMrq Correctif ";
     let other: BTreeSet<&str> = m.objs.iter().map(|o| o.kind.as_str()).filter(|k| !k.is_empty() && !KNOWN.contains(&format!(" {k} "))).collect();

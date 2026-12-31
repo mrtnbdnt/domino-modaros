@@ -26,10 +26,15 @@ together with Domino-Marker Making.
 - **Straight** (`F1`, then `0`): click the two ends of a line, or click one and type how far away the
   other is in X and Y. Click a point to join the line to it. A line may run past the edge of its sheet.
 - **Curve** (`F1`, then `Shift+S`): click the points, then double-click or press Enter to finish. Esc drops the curve.
-- **Notch** (`F2`, then `c`): click on a line. The notch points into the piece.
+- **Notch** (`F2`, then `c`): click on a line. The notch points into the piece, and goes on every piece that has
+  this place on its outline. On the sheet of a piece it goes on that piece only.
 - **Cutting out a piece** (Seam: `F4`, then `o`): click inside each area of the drawing that belongs to the piece, give
   it a name and press `Enter`. The piece follows its lines: moving a point, grading and seam allowances go on working.
   Without a grain line the piece lies on the cloth as it is drawn.
+- **Grain line** (Axis: `F4`): click its two ends on a piece. A line that is nearly level, upright or at 45 degrees is made
+  exactly so. A piece cut out of a pattern that started in Modaros begins with a level one.
+- **Quantities** (Variant: `F8`, then `*`): how many of each piece a garment needs, single or in left and right pairs, and
+  of which cloth. Domino uses these numbers.
 - **Seam allowance**: the cut line is drawn around every piece (`Alt+F9` hides it). **Line Seam** (`F4`, then `Shift+U`):
   click a line and type its width.
 - **Assistant**: the round button at the bottom right. It shows the measurements of the piece you work on and checks
@@ -50,7 +55,7 @@ The other line, piece, grading and measuring tools are in their places but answe
 A pattern that did not start as an `.MDL` (new, or from a DXF) can only be saved as `.mdro`. New sheets of an opened model, new layers and
 new sheet names do not fit in the `.MDL` yet; Modaros tells you when it leaves something out.
 
-Models with pieces that were cut out in Modaros have not been opened in Modaris yet. Seam allowances cannot be set on
+Models with pieces, grain lines or quantities made in Modaros have not been opened in Modaris yet. Seam allowances cannot be set on
 patterns from a DXF.
 
 ## How well it matches Modaris

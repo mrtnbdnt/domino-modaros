@@ -71,7 +71,7 @@ fn cut_of(s: &Sheet) -> Option<(Vec<Pt>, Lies)> {
 
 /// How many of each piece the first variant of a model asks for, by the record of the piece. Pieces that were cut
 /// out in Modaros stand behind the variant and are not on its list yet: one for each garment, of the main cloth.
-fn counts(m: &Model) -> HashMap<i64, (u32, u32, String)> {
+pub(crate) fn counts(m: &Model) -> HashMap<i64, (u32, u32, String)> {
     let mut out: HashMap<i64, (u32, u32, String)> = HashMap::new();
     let Some((var, _)) = m.of_kind("Var").next() else { return out };
     for (k, a) in m.of_kind("ArtP").filter(|(_, a)| a.int("Var") == var) {
@@ -92,6 +92,8 @@ fn counts(m: &Model) -> HashMap<i64, (u32, u32, String)> {
     let mut cloths: HashMap<&str, usize> = HashMap::new();
     out.values().filter(|c| c.0 + c.1 > 0).for_each(|c| *cloths.entry(c.2.as_str()).or_default() += 1);
     let main = cloths.into_iter().max_by(|a, b| a.1.cmp(&b.1).then(b.0.cmp(a.0))).map(|c| c.0.to_string()).unwrap_or_default();
+    // In a pattern of our own nobody has said so.
+    let main = if crate::blank::is_own_file(m) { String::new() } else { main };
     for (k, _) in m.of_kind("Piec").filter(|(k, _)| *k > var) {
         out.entry(k).or_insert((1, 0, main.clone()));
     }
